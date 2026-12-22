@@ -1,5 +1,7 @@
 # Lone Wolf
 
+**Oyna: https://lone-wolf.serkandogantekin.com**
+
 Tarayıcıda çalışan, 2. Dünya Savaşı denizaltı simülasyonu. Three.js / WebGL2. Bütün modeller, dokular ve sesler kodla üretilir. Ticari olmayan bir hobi projesidir.
 
     npm install
