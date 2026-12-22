@@ -1,0 +1,67 @@
+<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><title>ship material</title><body>
+<script type="module">
+// params: paint, dmg, wet, hole=1, camo, n (ships), rust, wear, rivets, heading; build(query) re-creates the ships, bench() times them
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createHarness, q, num } from './harness.js';
+const mod = await import('/src/gfx/shipMaterial.js');
+const { createShipMaterials, PAINTS } = mod;
+const h = createHarness({ cam: [70, 14, 60], look: [0, 5, 0] });
+const strip = g => { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); return g; };
+function loft() {
+  const L = 120, B = 7.5, S = 60, R = 16, pos = [], idx = [];
+  for (let i = 0; i <= S; i++) { const t = i / S, z = -L / 2 + t * L;
+    const f = Math.pow(Math.sin(Math.min(1, t / 0.38) * Math.PI / 2), 0.8) * (t > 0.8 ? Math.cos((t - 0.8) / 0.2 * 0.95) : 1);
+    const top = 5 + 3.2 * Math.pow(Math.max(0, 0.45 - t) / 0.45, 1.6) + (t < 0.24 ? 0 : 0);
+    for (let j = 0; j <= R; j++) { const v = j / R, y = -5 + v * (top + 5), under = Math.min(1, Math.pow(v / 0.42, 0.45)), flare = 1 + 0.25 * Math.max(0, v - 0.5) * (t < 0.3 ? 2 : 0.2);
+      pos.push(B * f * under * flare, y, z - (1 - v) * -6 * (t < 0.1 ? (0.1 - t) * 10 : 0)); } }
+  for (let i = 0; i < S; i++) for (let j = 0; j < R; j++) { const a = i * (R + 1) + j, b = a + R + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const m = strip(g.clone()), p = m.attributes.position, n = m.attributes.normal;
+  const g2 = strip(g.clone()); const p2 = g2.attributes.position, n2 = g2.attributes.normal;
+  for (let i = 0; i < p2.count; i++) { p2.setX(i, -p2.getX(i)); n2.setX(i, -n2.getX(i)); }
+  for (let i = 0; i < p2.count; i += 3) { const a = [p2.getX(i), p2.getY(i), p2.getZ(i)], c = [n2.getX(i), n2.getY(i), n2.getZ(i)]; p2.setXYZ(i, p2.getX(i + 1), p2.getY(i + 1), p2.getZ(i + 1)); n2.setXYZ(i, n2.getX(i + 1), n2.getY(i + 1), n2.getZ(i + 1)); p2.setXYZ(i + 1, ...a); n2.setXYZ(i + 1, ...c); }
+  // deck
+  const dp = [], di = []; for (let i = 0; i <= S; i++) { const k = (i * (R + 1) + R) * 3; dp.push(pos[k], pos[k + 1] - 0.05, pos[k + 2], -pos[k], pos[k + 1] - 0.05, pos[k + 2]); if (i < S) { const a = i * 2; di.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } }
+  const d = new THREE.BufferGeometry(); d.setAttribute('position', new THREE.Float32BufferAttribute(dp, 3)); d.setIndex(di); d.computeVertexNormals();
+  return { hull: mergeGeometries([m, g2]), deck: strip(d) };
+}
+const L = loft(), box = (w, hh, d, x, y, z) => strip(new THREE.BoxGeometry(w, hh, d).translate(x, y, z)), cyl = (r1, r2, hh, x, y, z, s = 24) => strip(new THREE.CylinderGeometry(r1, r2, hh, s).translate(x, y, z));
+const flip = g => { const n = g.attributes.normal; if (n.getY(0) < 0) { const p = g.attributes.position; for (let i = 0; i < p.count; i += 3) { const a = [p.getX(i), p.getY(i), p.getZ(i)]; p.setXYZ(i, p.getX(i + 1), p.getY(i + 1), p.getZ(i + 1)); p.setXYZ(i + 1, ...a); } for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); } return g; };
+const geo = {
+  hull: L.hull, wood: mergeGeometries([flip(L.deck)]),
+  deck: mergeGeometries([box(9.4, 0.12, 24, 0, 9.05, -8), box(7, 0.1, 9, 0, 12.1, -14)]),
+  upper: mergeGeometries([box(9, 4, 24, 0, 7, -8), box(6.4, 3, 8.4, 0, 10.6, -14), cyl(0.35, 0.5, 18, 0, 20, -9), box(7, 2.4, 14, 0, 6.2, 24)]),
+  funnel: mergeGeometries([cyl(1.9, 2.1, 9, 0, 13, 0), cyl(1.9, 2.1, 8, 0, 9, 24)]),
+  metal: mergeGeometries([cyl(0.25, 0.25, 1.2, 3, 5.8, 36), cyl(0.6, 0.6, 1.4, 0, 6.4, 34)]),
+  glass: mergeGeometries([box(5.4, 0.9, 0.1, 0, 11.2, -18.25), box(0.1, 0.9, 6, 3.23, 11.2, -14.5)]),
+  canvas: mergeGeometries([box(2, 1.5, 6, 5, 10.2, -1), box(2, 1.5, 6, -5, 10.2, -1)]), cargo: mergeGeometries([box(3, 2.2, 3, 2, 6.2, 42), box(2.4, 1.6, 4, -2, 5.9, 43)]),
+  brass: cyl(0.3, 0.2, 0.8, 1.5, 12.6, -17), dark: box(3, 0.5, 3, 0, 17.4, 0), light: strip(new THREE.SphereGeometry(0.3, 12, 8).translate(3.4, 12.6, -18)),
+};
+window.build = (search) => { const q = new URLSearchParams(search), num = (k, d) => (q.has(k) ? +q.get(k) : d);
+const names = q.get('paint') === 'all' ? Object.keys(PAINTS) : [q.get('paint') || 'rn_grey'];
+const n = names.length > 1 ? names.length : num('n', 1), t0 = performance.now(); for (const { s, m } of window.ships || []) { h.scene.remove(s); m.dispose(); } window.ships = [];
+for (let i = 0; i < n; i++) {
+  const o = {}; if (q.has('camo')) o.camo = q.get('camo'); for (const k of ['rust', 'wear', 'rivets']) if (q.has(k)) o[k] = +q.get(k); if (names.length < 2) o.seed = i;
+  const m = createShipMaterials(h.env, names[i % names.length], o), s = new THREE.Group();
+  for (const k in geo) if (m[k]) s.add(new THREE.Mesh(geo[k], m[k]));
+  const turret = new THREE.Group(); turret.position.set(0, 6.4, -34); turret.rotation.y = 0.7; turret.add(new THREE.Mesh(mergeGeometries([box(5, 2.4, 6, 0, 1.4, 0), cyl(2.6, 2.8, 1, 0, -0.2, 0)]), m.upper));
+  const gun = new THREE.Mesh(strip(new THREE.CylinderGeometry(0.16, 0.24, 8, 16).rotateX(-Math.PI / 2).translate(0, 1.6, -6)), m.metal); turret.add(gun); s.add(turret);
+  if (names.length > 1) s.position.set(-(i % 3) * 38, 0, -Math.floor(i / 3) * 150); else if (i) s.position.set(-(i % 4) * 45, 0, -Math.floor(i / 4) * 160);
+  s.rotation.y = num('heading', 0) * -Math.PI / 180;
+  m.uniforms.uDamage.value = num('dmg', 0); m.uniforms.uWet.value = num('wet', 0);
+  if (q.has('hole')) { m.uniforms.uHoles.value[0].set(7.3, 1.5, 5, 3); m.uniforms.uHoles.value[1].set(6.5, 3.4, -24, 1); m.uniforms.uHoles.value[2].set(4.5, 7.5, -6, 1.3); m.uniforms.uHoles.value[3].set(2.6, 7.6, -33, 0.8); }
+  m.light.emissiveIntensity = h.env.isNight ? 4 : 0; h.scene.add(s); ships.push({ s, m });
+}
+if (search !== location.search) { const v = k => q.get(k).split(',').map(Number); if (q.has('cam')) h.camera.position.set(...v('cam')); if (q.has('look')) h.controls.target.set(...v('look')); h.camera.fov = num('fov', 45); h.camera.updateProjectionMatrix(); h.controls.update();
+  h.env.setConditions({ sunElev: num('sun', 35), sunAz: num('sunaz', 140), moonElev: num('moon', -20), moonAz: num('moonaz', 200), cloudCover: num('cloud', 0.4), exposure: num('exp', 1) }); h.ocean?.setConditions(h.env.conditions); if (h.ocean?.mesh) h.ocean.mesh.visible = q.get('ocean') !== '0'; }
+window.__create = performance.now() - t0; };
+window.build(location.search);
+// GPU cost: ms per 1080p frame of the ships alone; plain=true swaps in untouched MeshStandardMaterial
+window.bench = (plain) => {
+  const rt = new THREE.WebGLRenderTarget(1920, 1080, { type: THREE.HalfFloatType, samples: 4 }), px = new Uint16Array(4), vis = h.ocean?.mesh?.visible; if (h.ocean?.mesh) h.ocean.mesh.visible = false;
+  h.scene.overrideMaterial = plain ? new THREE.MeshStandardMaterial({ color: 0x808080, side: THREE.DoubleSide }) : null;
+  const run = n => { h.renderer.setRenderTarget(rt); const t = performance.now(); for (let i = 0; i < n; i++) h.renderer.render(h.scene, h.camera); h.renderer.readRenderTargetPixels(rt, 0, 0, 1, 1, px); h.renderer.setRenderTarget(null); return (performance.now() - t) / n; };
+  run(5); let best = 1e9; for (let i = 0; i < 6; i++) best = Math.min(best, run(12)); h.scene.overrideMaterial = null; if (h.ocean?.mesh) h.ocean.mesh.visible = vis; rt.dispose(); return +best.toFixed(2);
+};
+</script>

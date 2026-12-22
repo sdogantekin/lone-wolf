@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>merchants</title><script type="module">
+// ?ship=<key>&variant=n&seed=n&lit=1&style=maru | ?line=all|convoy|var ; front=1 single-sided check ; heading=deg. window.__set(query) swaps everything without a reload
+import * as THREE from 'three'; import { createHarness } from './harness.js'; import { MERCHANTS } from '/src/models/merchants.js';
+const base = { sunElev: 25, sunAz: 60, seaState: 0.2 }, h = createHarness({ cam: [130, 30, 0], look: [0, 8, 0], fov: 45, conditions: base }), K = Object.keys(MERCHANTS); let ships = [];
+h.onUpdate = (dt) => ships.forEach(s => s.update?.(dt, 0));
+window.__set = query => {
+  const q = new URLSearchParams(query), num = (k, d) => (q.has(k) ? +q.get(k) : d), vec = (k, d) => (q.has(k) ? q.get(k).split(',').map(Number) : d), info = [];
+  for (const s of ships) { h.scene.remove(s.object); s.object.traverse(m => m.geometry?.dispose()); s.materials.dispose(); } ships = [];
+  const c = { ...base }; for (const [k, p] of [['sunElev', 'sun'], ['sunAz', 'sunaz'], ['moonElev', 'moon'], ['moonAz', 'moonaz'], ['cloudCover', 'cloud'], ['fogDensity', 'fog'], ['seaState', 'sea'], ['cityGlow', 'city'], ['cityGlowAz', 'cityaz'], ['exposure', 'exp']]) if (q.has(p)) c[k] = +q.get(p); h.env.setConditions(c); if (h.ocean) { h.ocean.setConditions(h.env.conditions); h.ocean.mesh.visible = q.get('ocean') !== '0'; }
+  const add = (key, x, z, hd, o = {}) => { const t = performance.now(), s = MERCHANTS[key].build({ env: h.env, seed: num('seed', 1), variant: num('variant', 0), ...(q.has('lit') ? { lit: q.get('lit') === '1' } : {}), ...(q.has('style') ? { style: q.get('style') } : {}), ...o }), ms = performance.now() - t; s.object.position.set(x, 0, z); s.object.rotation.y = -hd * Math.PI / 180; h.scene.add(s.object); let calls = 0; s.object.traverse(m => { if (m.isMesh) { calls++; if (!m.geometry.attributes.position.array.every(Number.isFinite)) console.error('NaN in ' + m.name); if (q.get('front') === '1') m.material.side = THREE.FrontSide; } }); info.push(`${key} L${s.length} B${s.beam} T${s.draft} H${s.height.toFixed(1)} deck ${s.deckY.toFixed(1)} tris ${s.triangles} calls ${calls} ${ms.toFixed(0)}ms`); ships.push(s); };
+  const line = q.get('line'), hd = num('heading', 0);
+  if (line === 'all') K.forEach((k, i) => add(k, -Math.floor(i / 2) * 60, (i % 2 ? 1 : -1) * 95, hd)); else if (line === 'convoy') for (let i = 0; i < 10; i++) add(['freighter_tramp', 'freighter_large', 'freighter_tramp', 'tanker', 'ore_carrier'][i % 5], -(i % 2) * 150, (i - 4.5) * 90, hd, { variant: i }); else if (line === 'var') for (let i = 0; i < 6; i++) add(q.get('ship'), 0, 0, hd, { variant: i }), ships[i].object.position.set(-Math.floor(i / 2) * 65, 0, (i % 2 ? 1 : -1) * 78); else add(q.get('ship') || 'freighter_tramp', 0, 0, hd);
+  h.camera.fov = num('fov', 45); h.camera.updateProjectionMatrix(); h.camera.position.set(...vec('cam', [130, 30, 0])); h.controls.target.set(...vec('look', [0, 8, 0])); h.controls.update(); window.__info = info; window.__ships = ships; return info;
+};
+window.__set(location.search);
+</script>

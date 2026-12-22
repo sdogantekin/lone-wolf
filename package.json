@@ -1,0 +1,10 @@
+{
+  "name": "lone-wolf",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "WWII submarine simulation in the browser (Three.js / WebGL2)",
+  "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview", "test": "node tools/govtest.mjs && node tools/simtest.mjs" },
+  "dependencies": { "three": "^0.188.0" },
+  "devDependencies": { "puppeteer-core": "*", "vite": "*" }
+}

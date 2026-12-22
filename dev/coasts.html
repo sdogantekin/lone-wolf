@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>coasts</title><body><script type="module">
+import { createHarness, q } from './harness.js';
+import * as ENV from '/src/gfx/env.js';
+import { buildCoast } from '/src/models/coasts.js';
+const id = q.get('id') || 'scapa', P = ENV.CONDITIONS || {};
+const fallback = {
+  scapa: { sunElev: -25, moonElev: 22, moonAz: 210, aurora: 1, cloudCover: 0.2, seaState: 0.1, fogDensity: 0.00006, exposure: 2.2 },
+  newyork: { sunElev: -25, moonElev: 14, moonAz: 120, cityGlow: 1, cityGlowAz: 332, seaState: 0.3, fogDensity: 0.00007, exposure: 2.2 },
+  wewak: { sunElev: 9, sunAz: 275, cloudCover: 0.35, seaState: 0.12, fogDensity: 0.00011, turbidity: 6 },
+}[id];
+const cams = { scapa: [[0, 6, 0], [1000, 8, 250]], newyork: [[0, 6, 0], [-500, 9, -900]], wewak: [[0, 6, 0], [130, 9, 1000]] }[id];
+const cond = P[{ newyork: 'drumbeat' }[id] || id] || P[id] || fallback;
+let coast; const h = createHarness({ cam: cams[0], look: cams[1], fov: 45, conditions: cond, onUpdate: (dt) => coast?.update(dt, h.camera) });
+const t = performance.now(); coast = buildCoast(id, { env: h.env, scene: h.scene, renderer: h.renderer }); const ms = performance.now() - t;
+h.scene.overrideMaterial = null; h.controls.maxPolarAngle = Math.PI;
+let tris = 0, draws = 0; const parts = {}; coast.group.traverse(o => { if (!o.geometry) return; draws++; if (o.isPoints) { parts.points = (parts.points || 0) + o.geometry.attributes.position.count; return; } const n = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); tris += n; parts[o.name || o.type + o.id] = n; });
+window.__coast = coast; window.__stat = { ms: Math.round(ms), tris, draws, parts, outline: coast.outline.map(l => l.length), preset: !!P[id] };
+</script>

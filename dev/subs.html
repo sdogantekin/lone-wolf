@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>subs</title><script type="module">
+import * as THREE from 'three';
+import { createHarness, q, num, vec } from './harness.js';
+import { SUBS, buildTorpedo, buildDepthCharge, buildShell } from '/src/models/subs.js';
+const view = q.get('view') || 'ext', key = q.get('sub') || 'type7', D = Math.PI / 180;
+const h = createHarness({ cam: [45, 14, -50], look: [0, 2, 0], fov: view === 'ext' ? 45 : view === 'gun' ? 50 : 60, conditions: { sunElev: 30, sunAz: 60 } });
+const t0 = performance.now(), info = { }; window.__info = info;
+if (view === 'ord') { const a = buildTorpedo(h), b = buildDepthCharge(h), c = buildShell(h); a.position.y = 3; b.position.set(0, 3, 1.5); c.position.set(0.6, 3, 1.5); h.scene.add(a, b, c); if (!q.has('cam')) { h.camera.position.set(4.5, 4.4, -4); h.controls.target.set(0, 3, 0); } }
+else {
+  const s = SUBS[key].build({ env: h.env, seed: 1 }); h.scene.add(s.object); window.__sub = s; info.ms = Math.round(performance.now() - t0);
+  let tris = 0, calls = 0; s.object.traverse(m => { if (m.isMesh) { calls++; tris += m.geometry.index.count / 3; } }); Object.assign(info, { tris, calls });
+  s.gun.yaw.rotation.y = -num('yaw', 0) * D; s.gun.pitch.rotation.x = num('el', 0) * D; s.periscope.position.y += num('scope', 0) * s.periscopeTravel; s.rudder.rotation.y = num('rud', 0) * D; s.object.rotation.y = -num('hdg', 0) * D;
+  h.ocean?.setShips?.([{ x: 0, z: 0, heading: 0, speed: num('v', 5), length: s.length, beam: s.beam, turn: 0 }]);
+  h.onUpdate = dt => s.update(dt, 5);
+  // window.__bridge(az, pitch) | __gun(yaw, el, pitch) | __ext([cam], [look], fov): switch view without reloading
+  const cam = h.camera, set = (f, n) => { cam.fov = num('fov', f); cam.near = n; cam.updateProjectionMatrix(); cam.rotation.order = 'YXZ'; };
+  window.__bridge = window.__look = (az = 0, pitch = 0) => { h.controls.enabled = false; s.object.add(cam); cam.position.copy(s.bridgeCam); if (q.has('off')) cam.position.add(new THREE.Vector3(...vec('off'))); set(60, 0.3); cam.rotation.set(pitch * D, -az * D, 0); };
+  window.__gun = (yaw = 0, el = 0, pitch = 0) => { h.controls.enabled = false; s.gun.yaw.rotation.y = -yaw * D; s.gun.pitch.rotation.x = el * D; s.gun.yaw.add(cam); cam.position.copy(s.gunCam).sub(s.gun.yaw.position); set(50, 0.3); cam.rotation.set(pitch * D, 0, 0); };
+  window.__ext = (c, l, f = 45) => { s.object.add(cam); cam.position.set(...c); set(f, 0.3); h.controls.enabled = false; s.object.updateMatrixWorld(true); cam.up.set(0, 1, 0); const m = new THREE.Matrix4().lookAt(cam.position, new THREE.Vector3(...l), cam.up); cam.quaternion.setFromRotationMatrix(m); };
+  window.__parts = () => { const r = {}; s.object.traverse(m => { if (m.isMesh) r[m.name] = (r[m.name] || 0) + m.geometry.index.count / 3; }); return JSON.stringify(r); };
+  if (view === 'bridge') window.__bridge(num('az', 0), num('pitch', 0)); if (view === 'gun') window.__gun(num('yaw', 0), num('el', 0), num('pitch', 0));
+}
+</script>

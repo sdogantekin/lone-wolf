@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>post</title><body><script type="module">
+// ?view=scope&wet=0..1&depth=m&surface=1 (dunk, then surface at t) &shake= &flash= &fade= &quality= &hold=1 (keep shake/flash) + harness params
+import * as THREE from 'three';
+import { createHarness, q, num } from './harness.js';
+import { createPost } from '/src/gfx/post.js';
+if (q.get('aa') === '0') { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, a) { return g.call(this, t, a && { ...a, antialias: false }); }; }
+const view = q.get('view') || 'bridge', night = num('sun', 25) < -4;
+const h = createHarness({ cam: view === 'scope' ? [0, 1.5, 900] : [0, 8, 420], look: [0, 6, 0], fov: { scope: 9, binoculars: 10, gun: 35, bridge: 55 }[view] });
+const { renderer, scene, camera, env, ocean } = h; renderer.setAnimationLoop(null); h.controls.enabled = false;
+const mk = (w, hh, d, x, y, z, c, e) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), env.patch(new THREE.MeshStandardMaterial({ color: c, roughness: .7 }))); if (e) { m.material.emissive.set(c); m.material.emissiveIntensity = e; } m.position.set(x, y, z); scene.add(m); };
+for (const [x, z, s] of [[0, 0, 1], [-110, -350, 1.2], [140, -700, 1.3]]) {
+  mk(110 * s, 9 * s, 14 * s, x, 4 * s, z, 0x5a6066); mk(16 * s, 12 * s, 10 * s, x + 6 * s, 14 * s, z, 0x7a7f84); mk(6 * s, 12 * s, 6 * s, x - 10 * s, 15 * s, z, 0x2a2a2c); mk(.8, 26 * s, .8, x + 34 * s, 20 * s, z, 0x333333); mk(.8, 26 * s, .8, x - 34 * s, 20 * s, z, 0x333333);
+}
+mk(1, 1, 1, 34, 33, 1, 0xffe0a0, night ? 40 : 10); mk(.8, .8, .8, 12, 15, 6, 0xff3010, 30); for (let i = 0; i < 6; i++) mk(.7, .7, .3, i * 2.2 + 1, 16, 5.2, 0xffb060, night ? 12 : 1); mk(5, 6, 4, -30, 11, 4, 0xff6010, 14);
+const post = createPost({ renderer, scene, camera, env }); post.setView(view); post.setQuality(q.get('quality') || 'high'); post.setSize(innerWidth, innerHeight, num('pr', 1)); window.__post = post;
+const st = window.__s = { wet: num('wet', 0), depth: num('depth', -5), shake: num('shake', 0), flash: num('flash', 0) }; post.setFade(num('fade', 0));
+const frame = dt => { env.update(dt, camera); ocean?.update(dt, camera); post.setWetness(st.wet); post.setCameraDepth(st.depth); if (st.shake) post.shake(st.shake); if (st.flash) post.flash(st.flash); post.render(dt); };
+if (q.has('surface')) { st.depth = 1; for (let i = 0; i < 60; i++) frame(1 / 60); st.depth = -1; const n = num('surface', .5) * 60; for (let i = 0; i < n; i++) frame(1 / 60); }
+else for (let i = 0; i < 90; i++) frame(1 / 60);
+const freeze = q.has('surface'); let last = performance.now(), n = 0;
+renderer.setAnimationLoop(() => { const t = performance.now(), dt = Math.min((t - last) / 1000, .05); last = t; frame(freeze ? 0 : dt); if (++n === 4) window.__ready = true; });
+// GPU cost of post alone: hide the scene and time batches ended by a 1px readback
+window.__bench = (N = 60) => { const gl = renderer.getContext(), px = new Uint8Array(4), vis = scene.children.map(c => c.visible); scene.children.forEach(c => c.visible = false); renderer.setAnimationLoop(null);
+  const run = k => { const t = performance.now(); for (let i = 0; i < k; i++) post.render(.001); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; };
+  run(20); const r = run(N) / N; scene.children.forEach((c, i) => c.visible = vis[i]); return +r.toFixed(2); };
+</script></body>

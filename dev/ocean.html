@@ -1,0 +1,67 @@
+<!doctype html><meta charset="utf-8"><title>ocean</title><script type="module">
+import * as THREE from 'three';
+import { createHarness, q, num } from './harness.js';
+// ?set=trade|golden|storm|moon|harbour &view=bridge|scope|high|under|hull  &quality= &ships=0 &check=1 (parity markers)
+const SETS = {
+  trade: { sunElev: 48, sunAz: 60, seaState: 0.4, windDir: 250, cloudCover: 0.35, waterDeep: 0x02284a, waterShallow: 0x1d8a96, fogDensity: 0.00005 },
+  golden: { sunElev: 6, sunAz: 20, seaState: 0.12, windDir: 200, cloudCover: 0.4, waterDeep: 0x04302f, waterShallow: 0x2a8f86 },
+  storm: { sunElev: 9, sunAz: 330, seaState: 1, windDir: 150, cloudCover: 1, rain: 0.6, fogDensity: 0.0003, waterDeep: 0x0a2226, waterShallow: 0x2c5f5e },
+  moon: { sunElev: -25, moonElev: 22, moonAz: 15, seaState: 0.3, windDir: 100, cloudCover: 0.3 },
+  harbour: { sunElev: 25, sunAz: 300, seaState: 0.02, windDir: 60, cloudCover: 0.3 },
+};
+const VIEWS = {
+  bridge: { cam: [0, 7.5, 6], look: [4, 5.6, -30], fov: 55 }, scope: { cam: [0, 1.5, 0], look: [0, 1.6, -500], fov: 9 },
+  high: { cam: [-330, 190, 260], look: [40, 0, -140], fov: 50 }, hull: { cam: [-26, 5, -22], look: [4, 0, -4], fov: 50 }, under: { cam: [0, -9, 0], look: [6, 4, -30], fov: 70 },
+};
+const v = VIEWS[q.get('view') || 'bridge'];
+const h = createHarness({ ...v, conditions: SETS[q.get('set') || 'trade'] });
+if (q.has('quality')) h.ocean.setQuality(q.get('quality'));
+if (q.get('view') === 'under') { h.camera.position.set(...v.cam); h.controls.enabled = false; h.camera.lookAt(...v.look); }
+const mat = c => h.env.patch(new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }));
+const ship = (x, z, heading, speed, length, beam, turn = 0, sub = false) => {
+  const e = { x, z, heading, speed, length, beam, turn }; const g = new THREE.Group(), m = mat(sub ? 0x56605f : 0x4b5358);
+  const sh = new THREE.Shape(); const b = beam / 2 * (sub ? 0.7 : 1), L = length / 2; sh.moveTo(0, L); sh.bezierCurveTo(b * 0.7, L * 0.75, b, L * 0.5, b, L * 0.3); sh.lineTo(b * 0.75, -L); sh.lineTo(-b * 0.75, -L); sh.lineTo(-b, L * 0.3); sh.bezierCurveTo(-b, L * 0.5, -b * 0.7, L * 0.75, 0, L);
+  const fb = sub ? 1.5 : 4 + length * 0.02, hull = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: fb + 5, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, -5, 0), m); g.add(hull);
+  const sup = new THREE.Mesh(new THREE.BoxGeometry(beam * 0.4, sub ? 3 : 9, length * (sub ? 0.07 : 0.2)).translate(0, fb + (sub ? 1.5 : 4), 0), m); g.add(sup); g.rotation.order = 'YXZ';
+  h.scene.add(g); return { e, g };
+};
+const list = q.get('ships') === '0' ? [] : [
+  ship(0, 0, 0, num('spd', 7), 67, 6.2, 0, true), ship(80, -520, 1.9, 8, 130, 17), ship(-240, -900, 1.2, 5, 110, 15), ship(210, -210, -0.6, 15, 98, 10, 0.045), ship(60, -2600, 1.4, 11, 260, 28), ship(-150, -260, 2.2, 0, 120, 16),
+];
+h.ocean.setShips(list.map(s => s.e));
+if (q.get('view') === 'scope' || q.get('view') === 'under') { list[0] && (list[0].g.visible = false, list[0].e.y = -9); }
+const marks = q.has('check') ? Array.from({ length: 200 }, (_, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.25), new THREE.MeshBasicMaterial({ color: 0xff2200 })); m.position.set((i % 20 - 10) * 4, 0, -10 - Math.floor(i / 20) * 9); h.scene.add(m); return m; }) : [];
+let follow = q.get('view') === 'bridge' || !q.has('view') || q.get('view') === 'hull';
+let px = 0, pz = 0;
+h.onUpdate = dt => {
+  for (const { e, g } of list) {
+    e.heading += e.turn * dt; e.x += Math.sin(e.heading) * e.speed * dt; e.z -= Math.cos(e.heading) * e.speed * dt;
+    const f = 0.33 * e.length, sx = Math.sin(e.heading), sz = -Math.cos(e.heading), a = h.ocean.getHeight(e.x + sx * f, e.z + sz * f), c = h.ocean.getHeight(e.x - sx * f, e.z - sz * f);
+    g.position.set(e.x, (a + c) / 2 + (e.y || 0), e.z); g.rotation.set(Math.atan2(a - c, 2 * f), -e.heading, 0);
+  }
+  if (follow && list[0]) { const e = list[0].e, dz = e.z - pz, dx = e.x - px; pz = e.z; px = e.x; h.camera.position.z += dz; h.camera.position.x += dx; h.controls.target.z += dz; h.controls.target.x += dx; h.camera.updateMatrixWorld(); }
+  for (const m of marks) m.position.y = h.ocean.getHeight(m.position.x, m.position.z);
+};
+// console / script helpers: __go(set, view, {cond, cam, look, fov, seconds}), __bench()
+window.__go = (set, view, o = {}) => {
+  const V = { ...VIEWS[view], ...o }, e0 = list[0]?.e; h.controls.enabled = false; follow = view === 'bridge' || view === 'hull';
+  const c = { ...(typeof set === 'string' ? SETS[set] : set), ...o.cond }; h.env.setConditions(c); h.ocean.setConditions(h.env.conditions);
+  if (e0) { const hide = view === 'scope' || view === 'under'; list[0].g.visible = !hide; e0.y = hide ? -9 : 0; }
+  const ox = e0 && follow ? e0.x : 0, oz = e0 && follow ? e0.z : 0; if (e0) { px = e0.x; pz = e0.z; }
+  h.camera.position.set(V.cam[0] + ox, V.cam[1], V.cam[2] + oz); h.camera.fov = V.fov; h.camera.updateProjectionMatrix(); h.camera.lookAt(V.look[0] + ox, V.look[1], V.look[2] + oz); h.controls.target.set(V.look[0] + ox, V.look[1], V.look[2] + oz);
+};
+window.__bench = (W = 1920, H = 1080, K = 0) => {
+  const r = h.renderer, gl = r.getContext(), rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }), px = new Uint16Array(4);
+  const run = (f) => { f(); r.readRenderTargetPixels(rt, 0, 0, 1, 1, px); let best = 1e9; for (let b = 0; b < 25; b++) { const t = performance.now(); for (let i = 0; i < 4; i++) f(); r.readRenderTargetPixels(rt, 0, 0, 1, 1, px); best = Math.min(best, (performance.now() - t) / 4); } return +best.toFixed(2); }; // best batch: other GPU users disturb the mean
+  const draw = () => { r.setRenderTarget(rt); r.render(h.scene, h.camera); r.setRenderTarget(null); }, out = {};
+  for (const q of ['low', 'medium', 'high']) { h.ocean.setQuality(q); h.ocean.mesh.visible = false; const a = run(draw); h.ocean.mesh.visible = true; const b = run(draw), c = run(() => { h.ocean.update(0.016, h.camera); draw(); }); out[q] = { without: a, ocean: +(b - a).toFixed(2), passes: +(c - b).toFixed(2) }; }
+  let t = performance.now(); for (let i = 0; i < 20000; i++) h.ocean.getHeight(i % 97 * 13 - 600, i % 89 * 11 - 500); out.cpu200heights = +((performance.now() - t) / 100).toFixed(3); rt.dispose(); return out;
+};
+// frame-to-frame change of the lower half of the picture: high mean with fine grain = shimmer
+window.__h2 = { list, SETS };
+window.__spots = on => h.env.setSpots(on ? [{ pos: new THREE.Vector3(60, 16, -140), dir: new THREE.Vector3(-0.62, -0.18, 0.55).normalize(), color: 0xe8f0ff, intensity: 60000, angle: 0.07 }, { pos: new THREE.Vector3(-90, 14, -230), color: 0xff7a22, intensity: 26000 }] : []);
+window.__shimmer = () => { const r = h.renderer, W = 640, H = 360, rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.UnsignedByteType, samples: 4 }), a = [];
+  for (let i = 0; i < 3; i++) { h.env.update(1 / 60, h.camera); h.ocean.update(1 / 60, h.camera); r.setRenderTarget(rt); r.render(h.scene, h.camera); const b = new Uint8Array(W * H * 4); r.readRenderTargetPixels(rt, 0, 0, W, H, b); a.push(b); } r.setRenderTarget(null); rt.dispose();
+  const m = (p, q) => { let s = 0, hi = 0; for (let i = 0; i < W * H * 2; i += 4) { const d = Math.abs(p[i + 1] - q[i + 1]); s += d; if (d > 40) hi++; } return [+(s / (W * H / 2)).toFixed(2), +(hi / (W * H / 2) * 100).toFixed(2)]; };
+  return { frame: m(a[0], a[1]), twoFrames: m(a[0], a[2]) }; };
+</script>

@@ -1,0 +1,73 @@
+<!doctype html><meta charset="utf-8"><title>Lone Wolf audio lab</title>
+<style>body{background:#0c1114;color:#cfd8d3;font:12px ui-monospace,monospace;margin:10px}button{background:#1d2a2e;color:#e8e2c8;border:1px solid #46575a;padding:5px 8px;margin:2px;cursor:pointer}.g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}canvas{width:100%;height:150px;display:block;background:#000}h3{margin:10px 0 4px}label{margin-right:14px}</style>
+<div id="ui"></div><div id="out" class="g"></div>
+<script type="module">
+// Manual: buttons. Automated: ?auto=sfx | mix | live  -> window.__report. &only=a,b filters.
+import { SFX, bake } from '/src/audio/recipes.js';
+import { createAudio, createEngine, loadAll } from '/src/audio/audio.js';
+const q = new URLSearchParams(location.search), auto = q.get('auto'), only = q.get('only')?.split(','), $ = document.querySelector.bind(document), SR = 48000, dB = x => +(20 * Math.log10(Math.max(1e-9, x))).toFixed(1);
+function fft(re, im) { const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } } for (let l = 2; l <= n; l <<= 1) { const a = -2 * Math.PI / l; for (let i = 0; i < n; i += l) for (let k = 0; k < l / 2; k++) { const c = Math.cos(a * k), s = Math.sin(a * k), u = i + k, v = u + l / 2, x = re[v] * c - im[v] * s, y = re[v] * s + im[v] * c; re[v] = re[u] - x; im[v] = im[u] - y; re[u] += x; im[u] += y; } } }
+function analyse(name, buf) {
+  const ch = [...Array(buf.numberOfChannels)].map((_, i) => buf.getChannelData(i)), n = buf.length, d = ch[0], sr = buf.sampleRate; let peak = 0, e = 0, nan = 0, clip = 0, jump = 0;
+  for (const c of ch) for (let i = 0; i < n; i++) { const x = c[i], a = Math.abs(x); if (!Number.isFinite(x)) nan++; if (a > peak) peak = a; if (a >= .995) clip++; e += x * x; }
+  let last = n - 1; while (last > 0 && Math.abs(d[last]) < peak * .001) last--;
+  const W = 1024, cols = 330, N = 2048, cv = document.createElement('canvas'); cv.width = cols; cv.height = 150; const g = cv.getContext('2d'), im = g.createImageData(cols, 150); let cn = 0, cd = 0, win = 0;
+  for (let i = 0; i + 2400 < n; i += 2400) { let s = 0; for (let k = 0; k < 2400; k++) s += d[i + k] ** 2; win = Math.max(win, s / 2400); }
+  for (let x = 0; x < cols; x++) { const s = Math.floor(x / cols * (n - N)), re = new Float32Array(N), ii = new Float32Array(N); if (s < 0) break; for (let k = 0; k < N; k++) re[k] = d[s + k] * (.5 - .5 * Math.cos(2 * Math.PI * k / N)); fft(re, ii);
+    const m = new Float32Array(N / 2); for (let k = 1; k < N / 2; k++) { m[k] = Math.hypot(re[k], ii[k]) / 512; cn += m[k] ** 2 * k * sr / N; cd += m[k] ** 2; }
+    for (let y = 0; y < 150; y++) { const f = 25 * Math.pow(12000 / 25, 1 - y / 149), k = f * N / sr, k0 = Math.floor(k), v = m[k0] + (m[Math.min(k0 + 1, 1023)] - m[k0]) * (k - k0), t = Math.max(0, Math.min(1, (20 * Math.log10(v + 1e-9) + 90) / 80)), p = (y * cols + x) * 4; im.data[p] = 255 * Math.min(1, t * 1.7 - .25); im.data[p + 1] = 255 * Math.max(0, t * 1.7 - .7); im.data[p + 2] = 255 * (t < .5 ? t * 1.1 : Math.max(.1, 1.1 - t)); im.data[p + 3] = 255; } }
+  g.putImageData(im, 0, 0); g.strokeStyle = '#9fd'; g.globalAlpha = .55; g.beginPath(); for (let x = 0; x < cols; x++) { let m = 0; const a = Math.floor(x / cols * n), b = Math.floor((x + 1) / cols * n); for (let i = a; i < b; i++) m = Math.max(m, Math.abs(d[i])); g.moveTo(x, 149); g.lineTo(x, 149 - m * 40); } g.stroke(); g.globalAlpha = 1; g.fillStyle = '#fff'; g.font = '10px monospace'; for (const f of [100, 1000, 5000]) { const y = 149 * (1 - Math.log(f / 25) / Math.log(480)); g.fillText(f, 0, y); }
+  const r = { peak: dB(peak), rms: dB(Math.sqrt(e / n / ch.length)), max50: dB(Math.sqrt(win)), dur: +(last / sr).toFixed(2), cen: Math.round(cn / cd), clip, nan, start: dB(Math.abs(d[0])), end: dB(Math.abs(d[n - 1])) };
+  const w = document.createElement('div'); w.append(`${name} ${(n / sr).toFixed(1)}s pk ${r.peak} max50 ${r.max50} cen ${r.cen}`, cv); $('#out').append(w); return r;
+}
+// offline render of the complete mix; script: [[time, engine => void], ...]
+async function mix(secs, script) {
+  const c = new OfflineAudioContext(2, secs * SR, SR), e = createEngine(c, { seed: 4 }); e.state.vol = 1; const todo = script.slice(); const step = () => { while (todo.length && todo[0][0] <= c.currentTime + 1e-3) todo.shift()[1](e); e.tick(); }; step();
+  for (let t = .05; t < secs - .05; t += .2) c.suspend(t).then(() => { step(); c.resume(); }); return c.startRendering();
+}
+const env = (view, o = {}) => ({ view, depth: 0, seaState: .3, rain: 0, stress: 0, ...o }), scene = (o, ...more) => [[0, e => Object.assign(e.state, o)], ...more];
+const deep = env('deep', { depth: 60 }), spam = (names, a, b, st, o) => { const r = []; for (let t = a, i = 0; t < b; t += st, i++) r.push([t, e => e.play(names[i % names.length], o)]); return r; };
+export const MIX = {
+  bridge_calm_idle: [7, scene({ env: env('bridge', { seaState: .08 }), engine: { mode: 'diesel', throttle: 0 } })],
+  bridge_diesel_full: [7, scene({ env: env('bridge', { seaState: .4 }), engine: { mode: 'diesel', throttle: 1 } })],
+  bridge_storm_rain: [9, scene({ env: env('bridge', { seaState: 1, rain: 1 }) })],
+  bridge_sea_only: [9, scene({ env: env('bridge', { seaState: .35 }) })],
+  scope_electric: [7, scene({ env: env('scope', { depth: 13, seaState: .4 }), engine: { mode: 'electric', throttle: .4 } })],
+  deep_electric_full: [7, scene({ env: deep, engine: { mode: 'electric', throttle: 1 } })],
+  deep_silent_stress: [16, scene({ env: env('deep', { depth: 210, stress: .8 }) })],
+  engine_ramp: [14, scene({ env: env('bridge', { seaState: .1 }), engine: { mode: 'diesel', throttle: 0 } }, [3, e => { e.state.engine = { mode: 'diesel', throttle: 1 }; }], [9, e => { e.state.engine = { mode: 'electric', throttle: .8 }; }])],
+  hydro_merchant: [6, scene({ hydro: { level: 1, pan: 0, rpm: 80, kind: 'merchant' } })], hydro_escort: [6, scene({ hydro: { level: 1, pan: 0, rpm: 250, kind: 'escort' } })], hydro_capital: [6, scene({ hydro: { level: 1, pan: 0, rpm: 130, kind: 'capital' } })],
+  music_t10: [14, scene({ tension: .1, music: 'tension' })], music_t50: [14, scene({ tension: .5, music: 'tension' })], music_t100: [14, scene({ tension: 1, music: 'tension' })], music_menu: [44, scene({ music: 'menu' })],
+  sting_over_music: [14, scene({ tension: .8, music: 'tension' }, [5, e => e.play('victory')])],
+  own_ping_deep: [8, scene({ env: deep }, [1, e => e.play('ping_own')], [4, e => e.play('ping_hit', { dist: 0, pan: .4 })])], enemy_ping_deep: [8, scene({ env: deep }, [1, e => e.play('ping_enemy')], [4, e => e.play('ping_enemy', { dist: 1500 })])],
+  dc_near_deep: [8, scene({ env: deep, tension: 1, music: 'tension' }, [1, e => e.play('depth_charge_near')])],
+  hit_dist: [15, scene({ env: env('bridge') }, [1, e => e.play('torpedo_hit', { dist: 0 })], [6, e => e.play('torpedo_hit', { dist: 1200 })], [11, e => e.play('torpedo_hit', { dist: 4000 })])],
+  battle_pileup: [10, scene({ env: deep, tension: 1, music: 'tension', engine: { mode: 'electric', throttle: 1 }, hydro: { level: 1, pan: 0, rpm: 300, kind: 'escort' } }, ...spam(['depth_charge_near', 'hull_hit', 'depth_charge_far', 'torpedo_hit', 'explosion', 'alarm_dive'], 1, 7, .1))],
+};
+async function run() {
+  const rep = {};
+  if (auto === 'sfx') for (const n of Object.keys(SFX)) { if (only && !only.includes(n)) continue; rep[n] = analyse(n, await bake(n, 0, SR)); }
+  if (auto === 'mix') { await loadAll(SR); for (const [n, [s, sc]] of Object.entries(MIX)) { if (only && !only.includes(n)) continue; const t0 = performance.now(), b = await mix(s, sc); rep[n] = analyse(n, b); rep[n].x = +((performance.now() - t0) / s / 1000).toFixed(2); } }
+  if (auto === 'live') { // realtime robustness: everything before unlock, spam, garbage input, node release
+    const a = createAudio(), errs = []; addEventListener('error', e => errs.push(e.message)); addEventListener('unhandledrejection', e => errs.push(String(e.reason)));
+    const t = f => { try { f(); } catch (e) { errs.push(String(e)); } }, wait = ms => new Promise(r => setTimeout(r, ms));
+    const all = () => { t(() => a.play('click')); t(() => a.setEngine({ mode: 'diesel', throttle: Math.random() })); t(() => a.setEnvironment({ view: 'deep', depth: 50, seaState: Math.random(), rain: Math.random(), stress: .5 })); t(() => a.setHydrophone({ level: .7, pan: Math.sin(performance.now()), rpm: 150, kind: 'escort' })); t(() => a.setTension(Math.random())); t(() => a.update(.016)); };
+    for (let i = 0; i < 20; i++) all(); a.startMenuMusic(); a.stopMusic(); a.suspend(); a.resume(); a.setVolume(.7); a.setMuted(false);
+    if (!q.has('cold')) await wait(3000); const t0 = performance.now(); a.unlock(); rep.unlockMs = +(performance.now() - t0).toFixed(1); await loadAll(a.context.sampleRate); rep.bakeAllMs = Math.round(performance.now() - t0); a.unlock();
+    const an = a.context.createAnalyser(); let maxV = 0, cost = 0, frames = 0; const names = Object.keys(SFX);
+    for (let i = 0; i < 240; i++) { const c0 = performance.now(); all(); for (let k = 0; k < 6; k++) a.play(names[Math.floor(Math.random() * names.length)], { dist: Math.random() * 4000, pan: Math.random() * 2 - 1 }); cost += performance.now() - c0; frames++; maxV = Math.max(maxV, a.engine.voices.length); await wait(16); }
+    rep.maxVoices = maxV; rep.msPerFrameSpam = +(cost / frames).toFixed(3); for (const x of [undefined, null, NaN, {}, 'x', '__proto__', 'constructor']) { t(() => a.play(x, x)); t(() => a.setEngine(x)); t(() => a.setEnvironment(x)); t(() => a.setHydrophone(x)); t(() => a.setTension(x)); t(() => a.setVolume(x)); }
+    a.setVolume(.7); a.setEnvironment(null); rep.time = +a.context.currentTime.toFixed(2); await wait(10500); rep.voicesAfter = a.engine.voices.filter(v => v.name[0] !== '_').length; rep.clock = +(a.context.currentTime - rep.time).toFixed(2); a.suspend(); await wait(100); rep.state = a.context.state; a.play('click'); a.resume(); await wait(100); rep.state2 = a.context.state; rep.errors = errs; rep.latency = a.context.baseLatency; a.dispose();
+  }
+  window.__report = rep; if (!auto) manual(); window.__ready = true; return rep;
+}
+function manual() {
+  const a = createAudio(), ui = $('#ui'); addEventListener('pointerdown', () => a.unlock()); const st = { mode: 'off', throttle: .5, view: 'bridge', depth: 0, seaState: .3, rain: 0, stress: 0, tension: 0, dist: 0, pan: 0, level: 0, rpm: 90, kind: 'merchant', volume: .8 };
+  const push = () => { a.setEngine(st); a.setEnvironment(st); a.setTension(st.tension); a.setHydrophone(st.level ? st : null); a.setVolume(st.volume); };
+  ui.innerHTML = '<h3>One-shots (use dist / pan below)</h3>'; for (const n of Object.keys(SFX)) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => a.play(n, { dist: st.dist, pan: st.pan }); ui.append(b); }
+  ui.insertAdjacentHTML('beforeend', '<h3>State</h3>'); for (const [k, m] of [['throttle', 1], ['depth', 250], ['seaState', 1], ['rain', 1], ['stress', 1], ['tension', 1], ['level', 1], ['rpm', 400], ['dist', 6000], ['pan', 1], ['volume', 1]]) { const l = document.createElement('label'), i = document.createElement('input'); i.type = 'range'; i.min = k === 'pan' ? -1 : 0; i.max = m; i.step = m / 100; i.value = st[k]; i.oninput = () => { st[k] = +i.value; push(); }; l.append(k, i); ui.append(l); }
+  for (const [k, os] of [['mode', ['off', 'diesel', 'electric']], ['view', ['bridge', 'binoculars', 'gun', 'scope', 'deep']], ['kind', ['merchant', 'escort', 'capital']]]) { const s = document.createElement('select'); s.innerHTML = os.map(o => `<option>${o}`).join(''); s.onchange = () => { st[k] = s.value; push(); }; ui.append(s); }
+  for (const f of ['startMenuMusic', 'stopMusic', 'suspend', 'resume']) { const b = document.createElement('button'); b.textContent = f; b.onclick = () => a[f](); ui.append(b); } push();
+}
+window.__done = run().catch(e => { console.error(e.stack || e); return { error: String(e) }; }); if (auto) window.__ready = true; // long jobs: --eval="window.__done"
+</script>

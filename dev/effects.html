@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><title>effects</title><body><script type="module">
+// ?fx=<name>&t=<secs>&scale=1&depth=20&step=0.05 [&night=1] : fx fired at time 0, simulated to t, then frozen (add &live=1 to keep running)
+import * as THREE from 'three'; import { createHarness, q, num } from '/dev/harness.js'; import { createEffects } from '/src/gfx/effects.js';
+const night = q.get('night') === '1', name = q.get('fx') || 'torpedoHit', T = num('t', 1.5), V = (x, y, z) => new THREE.Vector3(x, y, z);
+let S = num('scale', 1);
+const conds = n => ({ ...(n ? { sunElev: -25, moonElev: 30, moonAz: 60, cloudCover: 0.3, seaState: 0.3 } : { sunElev: 28, sunAz: 120, seaState: 0.35, cloudCover: 0.4 }), ...(q.has('sea') ? { seaState: num('sea') } : {}), ...(q.has('sun') ? { sunElev: num('sun') } : {}), ...(q.has('fogd') ? { fogDensity: num('fogd') } : {}) });
+const h = createHarness({ conditions: conds(night) });
+const fx = createEffects(h); window.__fx = fx;
+const box = (w, hh, l, x, y, z, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, l), h.env.patch(new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }))); m.position.set(x, y, z); return m; };
+const ship = new THREE.Group(); ship.add(box(16, 14, 130, 0, 2, 0, 0x4a5054), box(12, 9, 20, 0, 13, 12, 0x9a948a), box(3, 10, 4, 0, 21, 15, 0x33302e), box(0.6, 20, 0.6, 0, 18, -35, 0x443f38)); ship.rotation.y = 1.2; h.scene.add(ship); ship.visible = q.get('ship') !== '0';
+const side = V(num('side', -9), 0, 0).applyEuler(ship.rotation); let tick = null; ship.updateMatrixWorld(true);
+const run = {
+  torpedoHit: () => fx.torpedoHit(side, S), explosion: () => fx.explosion(V(0, 10, 0), S), waterColumn: () => fx.waterColumn(side, S), splash: () => { fx.splash(V(40, 0, 60), S); fx.splash(V(-50, 0, 50), S * 1.6); },
+  muzzle: () => fx.muzzleFlash(V(0, 12, 30), V(0.8, 0.25, 0.5), S), dc: () => fx.depthChargeBlast(V(30, -num('depth', 20), 40), S),
+  star: () => fx.starShell(V(-60, 300, -80)), fire: () => { fx.fire(ship, V(0, 9, -20), S); fx.fire(ship, V(2, 17, 14), S * 0.7); }, stack: () => { fx.smokeStack(ship, V(0, 26, 15), { rate: 1, size: S }); tick = (dt) => { ship.position.z -= 0; }; },
+  oil: () => fx.oilSlick(50, 50, S, { burning: q.get('burn') === '1' }), bubbles: () => fx.bubbles(V(50, 0, 50), S), rain: () => fx.rain(num('amt', 1)), debris: () => fx.debris(V(0, 10, 0), S),
+  trail: () => { const a = fx.torpedoTrail({ steam: true }), b = fx.torpedoTrail({ steam: false }); let s = 0; tick = dt => { s += dt * 20; a.push(-250 + s * 0.9, 250 - s * 0.35); b.push(-250 + s * 0.9, 290 - s * 0.35); }; },
+  shell: () => { const a = fx.shell(V(-100, 12, 40)); let s = 0; tick = dt => { s += dt; a.set(V(-100 + 300 * s, 12 + 60 * s - 5 * s * s, 40)); }; },
+  spray: () => { tick = () => fx.spray(V(40, 1, 60), V(5, 5, 2), S); },
+  stress: () => { for (let i = 0; i < 12; i++) fx.fire(null ?? ship, V(0, 9, -60 + i * 10), 1); for (let i = 0; i < 25; i++) fx.smokeStack(ship, V(i * 20 - 250, 20, -300), {}); fx.explosion(V(0, 10, 0), 4); fx.torpedoHit(side, 1); fx.rain(1); },
+};
+const live = q.get('live') === '1', dtMax = num('step', 0.05); let sim = 0, end = T, cpu = 0, frames = 0;
+const adv = d => { sim += d; if (d) tick?.(d); const a = performance.now(); fx.update(d, h.camera); cpu += performance.now() - a; frames++; };
+const start = names => { fx.clear(); tick = null; sim = 0; names.split(',').forEach(f => run[f]()); };
+const settle = () => { while (sim < end - 1e-4) { const d = Math.min(dtMax, end - sim); h.env.update(d, h.camera); h.ocean?.update(d, h.camera); adv(d); } };
+start(name);
+h.onUpdate = dt => { if (live) return adv(dt); settle(); adv(0); };
+// several shots in one page: __go({fx, t, night, scale, cam, look, fov, ...}) restarts deterministically. Same keys as the URL.
+const base = q.toString();
+window.__go = async o => {
+  for (const k of [...q.keys()]) q.delete(k); new URLSearchParams(base).forEach((v, k) => q.set(k, v)); for (const k in o) q.set(k, o[k]);
+  S = num('scale', 1); end = num('t', 1.5); h.env.setConditions(conds(q.get('night') === '1')); h.ocean?.setConditions(h.env.conditions); ship.visible = q.get('ship') !== '0';
+  if (o.cam) h.camera.position.set(...o.cam.split(',').map(Number)); if (o.look) h.controls.target.set(...o.look.split(',').map(Number)); h.camera.fov = num('fov', 45); h.camera.updateProjectionMatrix(); h.controls.update();
+  cpu = frames = 0; h.env.update(60, h.camera); start(q.get('fx') || name); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))); return [fx.stats, +(cpu / frames).toFixed(2)];
+};
+</script>

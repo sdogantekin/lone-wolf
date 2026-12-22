@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>warships</title><script type="module">
+import * as THREE from 'three';
+import { createHarness, q, num } from './harness.js';
+// ?ship=<key> | ?ship=lineup  &az=deg &dist=m &h=m (camera orbit) &hdg=deg &train=deg &el=deg &front=1 (front faces only, flat clay) &dmg=0..1 &light=1
+const h = createHarness({ cam: [150, 25, 90], look: [0, 8, 0], fov: 35 });
+if (!q.has('sun')) h.env.setConditions({ sunElev: 28, sunAz: 60 }), h.ocean?.setConditions(h.env.conditions);
+const { WARSHIPS } = await import('/src/models/warships.js');
+const key = q.get('ship') || 'lineup', keys = key === 'lineup' ? Object.keys(WARSHIPS) : [key]; const info = {}; let z = 0; const ships = [];
+for (const k of keys) {
+  const t0 = performance.now(), s = WARSHIPS[k].build({ env: h.env, seed: num('seed', 1) }), ms = performance.now() - t0; h.scene.add(s.object); ships.push(s);
+  if (key === 'lineup') { s.object.rotation.y = Math.PI / 2; s.object.position.set(0, 0, z); z -= 45; } else s.object.rotation.y = -num('hdg', 0) * Math.PI / 180;
+  let tris = 0, calls = 0; s.object.traverse(o => { if (o.isMesh) { calls++; tris += o.geometry.index.count / 3 * (o.isInstancedMesh ? o.count : 1); } });
+  info[k] = { tris, calls, ms: Math.round(ms), L: s.length, B: s.beam, d: s.draft, h: s.height, deckY: s.deckY, tur: s.turrets.length, fun: s.funnels.length, racks: s.racks.length };
+  for (const t of s.turrets) { if (q.has('train')) t.yaw.rotation.y += num('train', 0) * Math.PI / 180; if (q.has('el')) t.pitch.rotation.x = num('el', 0) * Math.PI / 180; }
+  s.materials.uniforms.uDamage.value = num('dmg', 0); if (q.has('light')) s.materials.light.emissiveIntensity = num('light', 1);
+  if (q.has('front')) s.object.traverse(o => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ color: { glass: 0x203040, dark: 0x202020, deck: 0x907050, wood: 0xa08050 }[o.name] || 0xaaaaaa, side: THREE.FrontSide }); });
+}
+if (q.has('dist')) { const a = num('az', 90) * Math.PI / 180, d = num('dist', 200), y = num('h', 10), t = h.controls.target.set(num('tx', 0), num('ty', 10), num('tz', 0)); h.camera.position.set(t.x + Math.sin(a) * d, y, t.z - Math.cos(a) * d); h.controls.update(); }
+window.__info = info; window.__ships = ships; h.onUpdate = (dt) => { for (const s of ships) s.update?.(dt, 5); };
+</script>
