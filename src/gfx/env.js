@@ -27,6 +27,10 @@ export const DEFAULT_CONDITIONS = {
 
 // Tuned presets for the five scenarios (see docs/CONTRACT.md)
 export const CONDITIONS = {
+  training: {
+    sunElev: 30, sunAz: 200, moonElev: -30, moonAz: 260, turbidity: 2.2, cloudCover: 0.35, stars: 0,
+    fogDensity: 0.00004, fogHeight: 150, exposure: 0.72, seaState: 0.18, windDir: 250, waterDeep: 0x0a2c34, waterShallow: 0x2a6a68,
+  },
   scapa: {
     sunElev: -32, sunAz: 20, moonElev: -20, moonAz: 250, turbidity: 1.6, cloudCover: 0.08, stars: 1, aurora: 1,
     fogDensity: 0.00003, fogHeight: 60, exposure: 1.35, seaState: 0.1, windDir: 60, waterDeep: 0x04141c, waterShallow: 0x16403f,

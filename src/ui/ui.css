@@ -95,6 +95,12 @@
 .sk-hud .hint { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; } .sk-hud .hint.urgent { color: #ffb9a6; }
 .sk-hud .hint kbd { font: 700 12.5px/1 var(--cond); min-width: 20px; text-align: center; padding: 3px 5px; background: #17140f; border: 1px solid #8f7340; color: var(--accent); } .sk-hud .hint.urgent kbd { border-color: var(--red); color: #ffb9a6; }
 .sk-hud.small .hints { font-size: 13px; gap: 3px 9px; } .sk-hud.big .hints { font-size: 16px; }
+.sk-hud .lesson { position: absolute; top: 84px; left: 50%; transform: translateX(-50%); width: min(460px, 44vw); padding: 9px 14px 11px; border-top: 3px solid var(--accent); background: rgba(15, 14, 12, .92); text-align: center; z-index: 2; } .sk-hud .lesson.off { display: none; }
+.sk-hud .lesson .body { margin: 5px 0 9px; font-size: 18px; line-height: 1.3; } .sk-hud .lesson .keys { margin-right: 8px; white-space: nowrap; }
+.sk-hud .lesson kbd { display: inline-block; font: 700 17px/1 var(--cond); min-width: 28px; text-align: center; padding: 5px 8px; margin-right: 3px; background: #17140f; border: 1px solid var(--accent); color: var(--accent); }
+.sk-hud .lesson .dots { display: flex; justify-content: center; gap: 5px; } .sk-hud .lesson .dots i { width: 18px; height: 4px; background: rgba(196, 160, 92, .28); } .sk-hud .lesson .dots .now { background: var(--accent); } .sk-hud .lesson .dots .on { background: var(--green); }
+.sk-hud .lesson.done { border-color: var(--green); } .sk-hud .lesson.done .cap, .sk-hud .lesson.done .body { color: var(--green); } .sk-hud .lesson.done kbd { border-color: var(--green); color: var(--green); }
+.sk-hud.training .deepnote { display: none; } .sk-hud.big .lesson .body { font-size: 21px; }
 .sk-hud .tuberow { display: flex; align-items: center; gap: 9px; margin-top: 5px; } .sk-hud .tubegrp { display: flex; gap: 3px; }
 .sk-hud .tubegrp + .tubegrp:not(:empty) { border-left: 1px solid var(--line); padding-left: 8px; }
 .sk-hud .tube { --p: 0%; position: relative; width: var(--tube); height: var(--tube); border-radius: 50%; background: #060505; box-shadow: 0 0 0 1px #8f7340; display: grid; place-items: center; font-size: 12px; line-height: 1; flex: none; }
@@ -135,6 +141,7 @@
 .sk-menu .list strong { font-size: clamp(19px, 2.9vh, 25px); line-height: 1.15; font-weight: 700; }
 .sk-menu .list small { font-size: 14.5px; color: var(--dim); font-weight: 500; } .sk-menu .list .r { text-align: right; white-space: nowrap; }
 .sk-menu .haz { display: inline-flex; gap: 3px; align-self: center; justify-self: end; } .sk-menu .haz i { width: 5px; height: 13px; background: rgba(196, 160, 92, .25); } .sk-menu .haz i.on { background: var(--accent); }
+.sk-menu .here { align-self: center; justify-self: end; font-size: 14px; color: #17110a; background: var(--a); padding: 1px 8px; }
 .sk-menu .links { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-top: clamp(10px, 2.4vh, 26px); align-items: center; }
 .sk-menu .link { padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 17px; } .sk-menu .link:hover { color: var(--accent); border-color: var(--accent); }
 .sk-menu .foot { margin-top: auto; padding-top: 16px; font-size: 13.5px; color: var(--dim); font-weight: 500; }

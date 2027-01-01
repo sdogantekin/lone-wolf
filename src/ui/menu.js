@@ -4,7 +4,7 @@ import { t, tx, num, pct, thousands, getLang, setLang, onLang } from './i18n.js'
 import { KIND_COLORS } from './hud.js';
 
 const SKEY = 'lonewolf.settings';
-export function createMenu(root, { scenarios = [], credits = [] } = {}) {
+export function createMenu(root, { scenarios = [], credits = [], training = null } = {}) {
   const fns = [], emit = a => { for (const f of [...fns]) f(a); };
   const settings = { volume: .8, muted: false, quality: 'high', difficulty: 'normal', sensitivity: 1, invertY: false, hints: true };
   try { Object.assign(settings, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch { /* private mode */ }
@@ -33,7 +33,8 @@ export function createMenu(root, { scenarios = [], credits = [] } = {}) {
 
   const pages = {
     main() {
-      const list = h('ul.list', { 'aria-label': t('patrols') }, scenarios.map(s => h('li', null, h('button', { type: 'button', style: `--a:${s.theme?.a || '#999'};--b:${s.theme?.b || '#444'}`, onclick: () => api.showBriefing(s) }, h('strong', null, tx(s.title)), haz(s.difficulty || 1), h('small', null, tx(s.place)), h('small.r', null, tx(s.date))))));
+      const first = training && h('li', null, h('button', { type: 'button', style: `--a:${training.theme.a};--b:${training.theme.b}`, onclick: () => emit({ type: 'start', id: training.id, difficulty: 'easy' }) }, h('strong', null, tx(training.title)), h('span.here', null, t('startHere')), h('small', null, tx(training.place)), h('small.r', null, tx(training.date))));
+      const list = h('ul.list', { 'aria-label': t('patrols') }, first, scenarios.map(s => h('li', null, h('button', { type: 'button', style: `--a:${s.theme?.a || '#999'};--b:${s.theme?.b || '#444'}`, onclick: () => api.showBriefing(s) }, h('strong', null, tx(s.title)), haz(s.difficulty || 1), h('small', null, tx(s.place)), h('small.r', null, tx(s.date))))));
       const sets = h('div', { style: 'margin-top:18px', hidden: '' }, settingsBlock()), open = B('link', t('settings'), () => { sets.hidden = !sets.hidden; open.setAttribute('aria-expanded', String(!sets.hidden)); if (!sets.hidden) sets.scrollIntoView({ block: 'nearest' }); settingsOpen = !sets.hidden; }, { 'aria-expanded': 'false' });
       if (settingsOpen) { sets.hidden = false; open.setAttribute('aria-expanded', 'true'); }
       return h('div.main', null, h('h1', { lang: 'en' }, h('span', null, 'Lone'), h('span', null, 'Wolf')), h('p.tag', null, t('tagline')), list,

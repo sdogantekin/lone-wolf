@@ -12,6 +12,7 @@ import { createMenu } from './ui/menu.js';
 import { getLang, tx } from './ui/i18n.js';
 import { SCENARIOS } from './game/scenarios.js';
 import { Sim, KN, D2R, wrap, norm, bearingTo } from './game/sim.js';
+import { Training, TRAINING } from './game/training.js';
 import { createWorld } from './game/world.js';
 import { MSG, REASON } from './game/messages.js';
 import { CREDITS } from './game/credits.js';
@@ -23,9 +24,9 @@ try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
 catch { load.textContent = getLang() === 'tr' ? 'Bu oyun WebGL2 destekleyen bir tarayıcı gerektirir.' : 'This game needs a browser with WebGL2.'; throw new Error('WebGL2 unavailable'); }
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 20000); camera.rotation.order = 'YXZ';
 const env = ENV.createEnv({ scene, renderer }), ocean = createOcean({ scene, env, renderer }), fx = createEffects({ scene, env, ocean }), post = createPost({ renderer, scene, camera, env });
-const audio = createAudio(), world = createWorld({ scene, env, ocean, fx }), hud = createHud(ui), menu = createMenu(ui, { scenarios: SCENARIOS, credits: CREDITS });
+const audio = createAudio(), world = createWorld({ scene, env, ocean, fx }), hud = createHud(ui), menu = createMenu(ui, { scenarios: SCENARIOS, training: TRAINING, credits: CREDITS });
 
-let sim = null, coast = null, mode = 'title', view = 'bridge', timeScale = 1, building = false, started = null, follow = false, level = false; // follow: the view stays on the target; level: still easing the look back to the horizon
+let lesson = null, sim = null, coast = null, mode = 'title', view = 'bridge', timeScale = 1, building = false, started = null, follow = false, level = false; // follow: the view stays on the target; level: still easing the look back to the horizon
 const look = { bearing: 0, elev: 0, fov: { bridge: 60, binoculars: 9, scope: 36, deep: 36, gun: 34 } }, LIM = { bridge: [40, 70], binoculars: [6, 14], scope: [6, 40], deep: [6, 40], gun: [12, 45] };
 const keys = new Set(), later = [], t1 = V(), t2 = V(), t3 = V(), camPos = V();
 let wet = 0, starT = 0, sinceFire = 9, realT = 0, sweep = 0;
@@ -40,22 +41,22 @@ const conditions = id => ({ ...ENV.DEFAULT_CONDITIONS, ...(ENV.CONDITIONS?.[id] 
 function setConditions(c) { env.setConditions(c); ocean.setConditions(env.conditions); fx.rain(env.conditions.rain || 0); }
 const showLoad = s => { load.textContent = s; load.classList.remove('off'); };
 async function start(id, difficulty) {
-  if (building) return; building = true; started = { id, difficulty }; const sc = SCENARIOS.find(s => s.id === id);
+  if (building) return; building = true; started = { id, difficulty }; const sc = id === TRAINING.id ? TRAINING : SCENARIOS.find(s => s.id === id);
   menu.hide(); hud.show(false); showLoad(`${tx(sc.place)} · ${tx(sc.date)}`); audio.stopMusic(); await new Promise(r => setTimeout(r, 60));
   try {
     fx.clear(); later.length = 0; world.clear(); if (coast) { coast.dispose(); coast = null; }
     setConditions(conditions(id));
-    sim = new Sim(sc, difficulty, { heightAt: sc.coast ? COASTS[sc.coast].heightAt : null });
+    lesson = null; sim = new Sim(sc, sc.training ? 'easy' : difficulty, { heightAt: sc.coast ? COASTS[sc.coast].heightAt : null });
     if (sc.coast) { coast = buildCoast(sc.coast, { env, scene, renderer }); if (!coast.group.parent) scene.add(coast.group); }
     await world.build(sim); sim.sub.scopeDepth = Math.max(6.2, world.sub.scopeBase.y - 1.7 - Math.max(0, env.conditions.seaState - 0.3) * 3.5); // show more mast in a rough sea
     look.bearing = sim.sub.heading; look.elev = 0; look.fov.scope = 36; setView('bridge'); follow = false; timeScale = 1; wet = 0; starT = 0; hud.clear?.();
-    sim.setTelegraph(2); sim.drain(); placeCamera(0); try { await renderer.compileAsync(scene, camera); } catch { }
-    mode = 'play'; hud.show(true); load.classList.add('off'); say('welcome'); hud.message(tx(sim.objectives[0].text), 'info');
+    sim.setTelegraph(sc.training ? 1 : 2); sim.drain(); if (sc.training) lesson = new Training(sim); placeCamera(0); try { await renderer.compileAsync(scene, camera); } catch { }
+    mode = 'play'; hud.show(true); load.classList.add('off'); if (lesson) say('trainWelcome'); else { say('welcome'); hud.message(tx(sim.objectives[0].text), 'info'); }
   } catch (e) { console.error(e); showLoad(getLang() === 'tr' ? 'Görev yüklenemedi. Sayfayı yenileyip tekrar dene.' : 'The mission failed to load. Reload the page and try again.'); }
   building = false;
 }
 async function title() {
-  mode = 'title'; hud.show(false); fx.clear(); later.length = 0; if (coast) { coast.dispose(); coast = null; }
+  mode = 'title'; lesson = null; hud.show(false); fx.clear(); later.length = 0; if (coast) { coast.dispose(); coast = null; }
   setConditions({ ...conditions('wewak'), seaState: 0.4 });
   sim = new Sim({ ...SCENARIOS[1], id: 'title', layer: 999, player: { x: 0, z: 0, course: 285 }, ships: [{ id: 'a', type: 'freighter_tramp', name: '', x: -900, z: -900, course: 300, move: { course: 300, speed: 7 }, neutral: true, variant: 2 }], objectives: [{ kind: 'none', text: { tr: '', en: '' } }] }, 'easy');
   await world.build(sim); sim.setTelegraph(2); sim.sub.speed = 4; setView('bridge'); load.classList.add('off'); menu.showMain(); audio.startMenuMusic();
@@ -144,7 +145,7 @@ const HANDLE = {
 function showResult(e) {
   if (mode !== 'play') return; mode = 'result'; const s = sim.stats, tr = getLang() === 'tr', score = s.tonnage / 1000 * (0.5 + sim.sub.hull / 2) * (sim.everDetected ? 1 : 1.4) * ({ easy: 0.7, normal: 1, hard: 1.4 })[sim.diffName];
   const rank = !e.won ? (tr ? 'Kayıp' : 'Lost') : score > 26 ? (tr ? 'Yalnız Kurt' : 'Lone Wolf') : score > 14 ? (tr ? 'As Kaptan' : 'Ace Captain') : score > 7 ? (tr ? 'Deneyimli Kaptan' : 'Seasoned Captain') : (tr ? 'Nöbetçi Subayı' : 'Watch Officer');
-  hud.show(false); menu.showResult({ won: e.won, title: tx(sim.sc.title), reason: L(REASON[e.reason] || REASON.done), rank, stats: { time: sim.time, tonnage: s.tonnage, sunk: s.sunk, torpedoesFired: s.torpedoesFired, torpedoHits: s.torpedoHits, shellsFired: s.shellsFired, shellHits: s.shellHits, hull: sim.sub.hull, detected: sim.everDetected } });
+  hud.show(false); menu.showResult({ won: e.won, title: tx(sim.sc.title), reason: L(REASON[e.reason] || REASON.done), rank: lesson ? null : rank, stats: { time: sim.time, tonnage: s.tonnage, sunk: s.sunk, torpedoesFired: s.torpedoesFired, torpedoHits: s.torpedoHits, shellsFired: s.shellsFired, shellHits: s.shellHits, hull: sim.sub.hull, detected: sim.everDetected } });
 }
 
 // ---------- camera ----------
@@ -165,7 +166,7 @@ const NONE = [], opts = st, contacts = [], state = { sub: {}, look: {}, gun: {},
 function hudState() {
   const s = sim.sub, st = state; st.view = s.depth > s.scopeDepth + 2 ? 'deep' : view; if (view === 'scope' && st.view === 'deep' && s.depth < s.scopeDepth + 2) st.view = 'scope'; st.time = sim.time; st.timeScale = timeScale; st.night = env.isNight; st.fov = camera.fov * D2R;
   Object.assign(st.sub, { heading: s.heading, orderedHeading: s.ordered ?? s.heading, depth: s.depth, orderedDepth: s.orderedDepth, speed: s.speed / KN, telegraph: s.telegraph, rudder: s.rudder, pitch: world.sub.object.rotation.x, roll: -world.sub.object.rotation.z, hull: s.hull, battery: s.battery, oxygen: s.oxygen, silent: s.silent, noise: s.noise, crushDepth: s.crush || sim.boat.crush, scopeDepth: s.scopeDepth, seabed: sim.sc.coast ? sim.maxDepth + 6 : null, scopeUp: s.scopeUp });
-  st.look.bearing = view === 'gun' ? gunBearing() : look.bearing; st.look.elevation = look.elev; st.look.zoom = 54 / camera.fov; st.follow = follow; st.hints = opts.hints !== false ? hints(sim, { view, bearing: st.look.bearing, follow }) : NONE;
+  st.look.bearing = view === 'gun' ? gunBearing() : look.bearing; st.look.elevation = look.elev; st.look.zoom = 54 / camera.fov; st.follow = follow; st.training = lesson && !sim.over ? lesson.state : null; st.hints = opts.hints !== false && !lesson ? hints(sim, { view, bearing: st.look.bearing, follow }) : NONE;
   contacts.length = 0; for (const k of sim.ships) { const t = k.track; if (k.gone || t.q < 0.08) continue; const c = k.hudC ||= { id: k.id, name: k.name, kind: k.kind, length: k.st.len, objective: !!k.objective }; const good = t.q > 0.25; c.bearing = bearingTo(s.x, s.z, t.x, t.z); c.range = good ? Math.hypot(t.x - s.x, t.z - s.z) : null; c.heading = t.q > 0.35 ? t.heading : null; c.speed = t.q > 0.35 ? t.speed / KN : null; c.quality = t.q; c.alert = k.kind !== 'escort' || k.mode === 'route' ? 0 : k.mode === 'hunt' ? 2 : 1; c.target = sim.target === k.id; c.visible = t.visible; c.sunk = k.sinking; contacts.push(c); }
   const q = sim.solution(); st.target = q && q.ship.track.q > 0.08 ? Object.assign(st._t ||= {}, { id: q.ship.id, name: q.ship.name, kind: q.ship.kind, range: q.range, bearing: q.bearing, aob: q.aob, speed: q.ship.track.speed / KN, heading: q.ship.track.heading, solution: q.quality, lead: q.lead, eta: q.eta, hp: q.ship.hp / q.ship.st.hp, locked: q.quality > 0.3 && (Math.abs(wrap(q.lead - look.bearing)) < sim.diff.aim * D2R || Math.abs(wrap(q.bearing - look.bearing)) < sim.diff.aim * D2R) && sim.diff.autoLead }) : null;
   st.tubes = sim.tubes; sim.tubes.forEach((t, i) => { t.selected = i === sim.tube; }); st.reserve = s.reserve; st.torpedoName = sim.sc.torpedo.name;
@@ -188,7 +189,7 @@ function frame(now) {
   const run = mode === 'play' || mode === 'title' || mode === 'result', gdt = run ? dt * (mode === 'play' ? timeScale : 1) : 0;
   if (mode === 'play') { const r = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0); if (r) sim.sub.rudderIn = r; else if (sim.sub.rudderIn) { sim.sub.rudderIn = 0; sim.sub.ordered = norm(sim.sub.heading + (sim.sub.yawRate || 0) * 4); }
     const k = 260 * dt; if (keys.has('ArrowLeft') || keys.has('ArrowRight')) follow = false; if (keys.has('ArrowUp') || keys.has('ArrowDown')) level = false; followTarget(dt); if (keys.has('ArrowLeft')) turnLook(-k, 0); if (keys.has('ArrowRight')) turnLook(k, 0); if (keys.has('ArrowUp')) turnLook(0, -k); if (keys.has('ArrowDown')) turnLook(0, k); }
-  if (run) { sim.update(gdt); for (const e of sim.drain()) if (mode !== 'title') HANDLE[e.type]?.(e); for (let i = later.length; i--;) if ((later[i].t -= dt) <= 0) later.splice(i, 1)[0].f(); }
+  if (run) { if (mode === 'play' && lesson?.update(dt, { bearing: look.bearing, follow }) === 'done') audio.play('tube_ready'); sim.update(gdt); for (const e of sim.drain()) if (mode !== 'title') HANDLE[e.type]?.(e); for (let i = later.length; i--;) if ((later[i].t -= dt) <= 0) later.splice(i, 1)[0].f(); }
   if (mode === 'play' && view !== 'scope' && sim.sub.depth > 2.4) setView('scope'); if (mode === 'play') { if (view === 'scope' && sim.sub.depth < 1 && sim.wasUnder) { sim.wasUnder = false; setView('bridge'); } if (sim.sub.depth > 5) sim.wasUnder = true; sim.sub.scopeUp = view === 'scope' && sim.atScope; }
   world.update(sim, Math.min(gdt, 0.4), realT); placeCamera(dt); camera.updateMatrixWorld();
   env.update(gdt, camera); ocean.update(gdt, camera); coast?.update?.(gdt, camera); if (mode !== 'title') nightLights(gdt); fx.update(gdt, camera);

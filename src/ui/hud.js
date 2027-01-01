@@ -76,6 +76,7 @@ export function createHud(root) {
   /* ---- DOM ---- */
   const cReticle = mk('canvas', 'full', el), cOver = mk('canvas', 'full', el);
   const cTape = mk('canvas', 'tape', el), deepNote = lab(mk('div', 'deepnote', el), 'deepNote');
+  const pLes = mk('div', 'panel lesson off', el, { role: 'status', 'aria-live': 'polite' }), lesHead = mk('div', 'cap', pLes), lesBody = mk('div', 'body', pLes), lesDots = mk('div', 'dots', pLes);
   const left = mk('div', 'col left', el), right = mk('div', 'col right', el);
   const pDet = mk('div', 'panel det', left), detHead = mk('div', 'row', pDet);
   lab(mk('span', 'cap', detHead), 'detection'); const detWord = mk('span', 'detword', detHead);
@@ -352,12 +353,19 @@ export function createHud(root) {
   const lenOf = (s, T) => { for (const c of s.contacts) if (c.id === T.id) return c.length || 120; return 120; };
 
   /* ---- what to press now ---- */
+  const keyCaps = (n, keys) => { for (const k of keys) mk('kbd', '', n).textContent = k === 'space' || k === 'mouse' ? t(k) : k; };
+  let lesKey = '';
+  function drawLesson(l) {
+    const key = l ? getLang() + l.n + l.keys + l.text.en + l.done : ''; if (key === lesKey) return; lesKey = key; cls(pLes, 'off', !l); el.classList.toggle('training', !!l); if (!l) return;
+    cls(pLes, 'done', l.done); txtSet(lesHead, `${t('training')} ${l.n} / ${l.total}`); lesBody.textContent = ''; keyCaps(mk('span', 'keys', lesBody), l.keys); mk('span', '', lesBody).textContent = tx(l.text);
+    lesDots.textContent = ''; for (let i = 1; i <= l.total; i++) mk('i', i < l.n || (i === l.n && l.done) ? 'on' : i === l.n ? 'now' : '', lesDots);
+  }
   let hintKey = '', hintAt = 0;
   function drawHints(list) {
     const key = getLang() + list.map(h => h[0] + h[1]).join('|'); if (key === hintKey) return;
     const now = performance.now(), urgent = list.some(h => h[2]); if (now - hintAt < 1200 && !urgent && list.length) return; // no flicker
     hintKey = key; hintAt = now; pHint.textContent = ''; cls(pHint, 'off', !list.length);
-    for (const [keys, text, hot] of list) { const n = mk('span', hot ? 'hint urgent' : 'hint', pHint); for (const k of keys) mk('kbd', '', n).textContent = k === 'space' || k === 'mouse' ? t(k) : k; n.append(t(text)); }
+    for (const [keys, text, hot] of list) { const n = mk('span', hot ? 'hint urgent' : 'hint', pHint); keyCaps(n, keys); n.append(t(text)); }
   }
 
   /* ---- DOM readouts ---- */
@@ -373,7 +381,7 @@ export function createHud(root) {
     for (const [b, v] of scales) cls(b, 'on', s.timeScale === v); for (const [b, v] of rangeBtns) cls(b, 'on', Math.abs(range - v) < 1);
     txtSet(spdV, num(Math.abs(sub.speed), 1)); bar(mBat, sub.battery, sub.battery < .2); bar(mOxy, sub.oxygen, sub.oxygen < .25); bar(mHull, sub.hull, sub.hull < .35); bar(mNoise, sub.noise, sub.noise > .6); cls(bSil, 'on', !!sub.silent); cls(bPing, 'on', s.ownPing != null && s.ownPing < 2);
     const al = clamp(Math.round(s.alert || 0), 0, 3); txtSet(detWord, t('al' + al)); if (pDet._a !== al) { pDet._a = al; pDet.dataset.a = al; } varSet(detBar, '--v', clamp(s.detection || 0, 0, 1).toFixed(2));
-    drawHints(s.hints || []);
+    drawLesson(s.training); drawHints(s.hints || []);
     const gn = s.gun; cls(pGun, 'off', !gn?.available); if (gn?.available) { txtSet(gunTxt, `${gn.ammo} ${t('shells')} · ${t(gn.reload >= 1 ? 'loaded' : 'reloading')}`); varSet(gunBar, '--v', clamp(gn.reload ?? 1, 0, 1).toFixed(2)); } tubeDom(s);
     const under = sub.depth > 3; txtSet(tBridge, t(under ? 'vScope' : 'vBridge')); cls(tBridge, 'on', s.view === 'bridge' || s.view === 'scope'); cls(tBino, 'on', s.view === 'binoculars'); cls(tGun, 'on', s.view === 'gun'); cls(tBino, 'dis', under); cls(tGun, 'dis', !gn?.available && s.view !== 'gun');
     let k = getLang(); for (const o of s.objectives || []) k += tx(o.text) + (o.done ? 1 : 0) + (o.failed ? 1 : 0); if (k !== objKey) { objKey = k; objList.textContent = ''; for (const o of s.objectives || []) { const li = mk('li', o.done ? 'done' : o.failed ? 'failed' : '', objList); li.textContent = tx(o.text); } }

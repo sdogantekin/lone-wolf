@@ -32,8 +32,8 @@ export class Sim {
     this.tubes = Array.from({ length: b.bow + b.stern }, (_, i) => ({ state: 'ready', t: 1, end: i < b.bow ? 'bow' : 'stern' })); this.tube = 0;
     this.torps = []; this.charges = []; this.shells = []; this.pings = []; this.ownPing = null; this.nid = 1;
     this.ships = scenario.ships.map((s, i) => {
-      const st = SHIP_STATS[s.type];
-      const sh = { ...s, st, idx: i, heading: s.course * D2R, speed: s.move.anchor ? 0 : (s.move.speed ?? 8) * KN, turnRate: 0, hp: st.hp, flood: 0, list: 0, trim: 0, sink: 0, sinking: false, sunk: false, gone: false, fire: 0,
+      const st = s.stats ? { ...SHIP_STATS[s.type], ...s.stats } : SHIP_STATS[s.type];
+      const sh = { ...s, move: { ...s.move }, st, idx: i, heading: s.course * D2R, speed: s.move.anchor ? 0 : (s.move.speed ?? 8) * KN, turnRate: 0, hp: st.hp, flood: 0, list: 0, trim: 0, sink: 0, sinking: false, sunk: false, gone: false, fire: 0,
         kind: st.kind, suspicion: 0, mode: 'route', wp: 0, zig: 0, zigT: 20 + i * 7, wakeT: null, asw: st.asw, gunT: 4 + this.rnd() * 4, pingT: this.rnd() * 3, deaf: 0, contactT: 1e9, dropLeft: 0, dropT: 0, phase: this.rnd() * 6.28, avoid: 0, burst: 0,
         track: { q: 0, ex: this.rnd() - 0.5, ez: this.rnd() - 0.5, seen: -1e9, x: s.x, z: s.z, heading: s.course * D2R, speed: 0, visible: false } };
       return sh;
