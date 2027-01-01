@@ -20,7 +20,7 @@ const STEPS = [
   { id: 'speed', keys: ['W'], text: { tr: 'Makineyi en az yarım yola al. S yavaşlatır.', en: 'Bring the engines to half ahead or more. S slows down.' }, ends: 0 },
   { id: 'dive', keys: ['E'], text: { tr: 'Bir kez bas: periskop derinliğine dalıyoruz.', en: 'Press once: we dive to periscope depth.' } },
   { id: 'fire', keys: ['space'], text: { tr: 'Hedef ortadayken ateş et. Önlemeyi mürettebat hesaplar.', en: 'Fire with the target centred. The crew works out the lead.' } },
-  { id: 'hit', keys: ['+'], text: { tr: 'Torpido yolda. Beklerken zamanı hızlandırabilirsin.', en: 'Torpedo running. You can speed up time while you wait.' }, ends: 1 },
+  { id: 'hit', keys: ['K', '+'], text: { tr: 'Torpido yolda. K ile peşinden git, + ile zamanı hızlandır.', en: 'Torpedo running. K rides along with it, + speeds up time.' }, ends: 1 },
   { id: 'deep', keys: ['C'], text: { tr: 'Avcı botu geliyor. Acil dalışla derine in.', en: 'The hunter is coming. Crash dive.' } },
   { id: 'silent', keys: ['T'], text: { tr: 'Seni gürültünden buluyor. Sessiz seyre geç.', en: 'It finds you by your noise. Run silent.' } },
   { id: 'evade', keys: ['A', 'D'], text: { tr: 'Birine basılı tut ve rotanı değiştir. Seni son bildiği yerde arayacak.', en: 'Hold one down and change course. It will search where it last knew you.' }, ends: 2 },

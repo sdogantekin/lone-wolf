@@ -16,6 +16,7 @@ export function hints(sim, { view, bearing, follow }) {
     add(['A', 'D'], 'hEvade');
   }
   if (!surfaced && !hunted && s.orderedDepth > 1 && (s.battery < 0.2 || s.oxygen < 0.25)) add(['Q'], 'hAir', true);
+  if (sim.torps.length && !hunted) add(['K'], 'hWatch');
   if (view === 'gun' && surfaced) {
     if (live && !follow) add(['Tab'], 'hFollow'); else if (!live && seen.length) add(['Tab'], 'hTarget');
     add(['mouse'], 'hElev'); if (s.gunReload <= 0 && s.gunAmmo > 0) add(['space'], 'hFire'); add(['V'], 'hView'); return out;

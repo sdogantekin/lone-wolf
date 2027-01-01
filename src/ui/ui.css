@@ -101,6 +101,9 @@
 .sk-hud .lesson .dots { display: flex; justify-content: center; gap: 5px; } .sk-hud .lesson .dots i { width: 18px; height: 4px; background: rgba(196, 160, 92, .28); } .sk-hud .lesson .dots .now { background: var(--accent); } .sk-hud .lesson .dots .on { background: var(--green); }
 .sk-hud .lesson.done { border-color: var(--green); } .sk-hud .lesson.done .cap, .sk-hud .lesson.done .body { color: var(--green); } .sk-hud .lesson.done kbd { border-color: var(--green); color: var(--green); }
 .sk-hud.training .deepnote { display: none; } .sk-hud.big .lesson .body { font-size: 21px; }
+.sk-hud .cam { display: none; position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%); align-items: center; gap: 16px; font-size: 17px; white-space: nowrap; padding: 7px 8px 7px 16px; } .sk-hud[data-view=torpedo] .cam { display: flex; }
+.sk-hud .cam .key { height: 28px; line-height: 1; display: flex; align-items: center; gap: 7px; color: var(--ink); } .sk-hud .cam kbd { font: inherit; color: var(--accent); }
+.sk-hud[data-view=torpedo] :is(.tape, .left, .att, .plot, .ranges, .tabs, .lower, .depth, .tele, .deepnote) { display: none; } .sk-hud .tab.gone { display: none; }
 .sk-hud .tuberow { display: flex; align-items: center; gap: 9px; margin-top: 5px; } .sk-hud .tubegrp { display: flex; gap: 3px; }
 .sk-hud .tubegrp + .tubegrp:not(:empty) { border-left: 1px solid var(--line); padding-left: 8px; }
 .sk-hud .tube { --p: 0%; position: relative; width: var(--tube); height: var(--tube); border-radius: 50%; background: #060505; box-shadow: 0 0 0 1px #8f7340; display: grid; place-items: center; font-size: 12px; line-height: 1; flex: none; }

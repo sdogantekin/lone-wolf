@@ -9,6 +9,7 @@ export const MSG = {
   vapour: { tr: '{name} hangarında yakıt buharı birikiyor.', en: 'Fuel vapour is spreading through {name}.' }, magazine: { tr: '{name} içten patladı!', en: 'An internal explosion tears {name} apart!' }, neutral: { tr: '{name} silahsız bir fener gemisiydi.', en: '{name} was an unarmed lightship.' },
   objective: { tr: 'Görev tamam: {text}', en: 'Objective complete: {text}' }, next: { tr: 'Yeni görev: {text}', en: 'New objective: {text}' },
   trainClose: { tr: 'Yeterince yakınız, makineyi durdurduk.', en: 'Close enough, engines stopped.' }, trainWelcome: { tr: 'Eğitime hoş geldin. Burada kimse gerçek mermi atmıyor.', en: 'Welcome to training. Nobody uses live rounds here.' },
+  noTorpedo: { tr: 'Yolda torpido yok.', en: 'No torpedo running.' },
   steer: { tr: 'Rota {n}°.', en: 'Steering {n}°.' }, needSurface: { tr: 'Bunun için su üstünde olmalıyız.', en: 'We must be on the surface for that.' }, noTarget: { tr: 'Görünürde temas yok.', en: 'No contacts.' }, welcome: { tr: 'Hedefi bul, burnu ona çevir. Tuşlar için H.', en: 'Find the target and point the bow at it. Press H for keys.' },
 };
 export const REASON = {

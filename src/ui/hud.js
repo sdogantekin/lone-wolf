@@ -77,6 +77,7 @@ export function createHud(root) {
   const cReticle = mk('canvas', 'full', el), cOver = mk('canvas', 'full', el);
   const cTape = mk('canvas', 'tape', el), deepNote = lab(mk('div', 'deepnote', el), 'deepNote');
   const pLes = mk('div', 'panel lesson off', el, { role: 'status', 'aria-live': 'polite' }), lesHead = mk('div', 'cap', pLes), lesBody = mk('div', 'body', pLes), lesDots = mk('div', 'dots', pLes);
+  const pCam = mk('div', 'panel cam', el), camTxt = mk('span', '', pCam), camB = btn('key', pCam, () => emit({ type: 'watch' })); mk('kbd', '', camB).textContent = 'K'; lab(mk('span', '', camB), 'camBack');
   const left = mk('div', 'col left', el), right = mk('div', 'col right', el);
   const pDet = mk('div', 'panel det', left), detHead = mk('div', 'row', pDet);
   lab(mk('span', 'cap', detHead), 'detection'); const detWord = mk('span', 'detword', detHead);
@@ -87,6 +88,7 @@ export function createHud(root) {
   const ranges = mk('div', 'ranges', el), rangeBtns = [1, 2, 4, 8].map(v => { const b = btn('key', ranges, () => { userRange = v * 1000; }); b.textContent = v; return [b, v * 1000]; }); lab(mk('span', '', ranges), 'km');
   const tabs = mk('div', 'tabs', el);
   const tBridge = btn('tab', tabs, () => emit({ type: 'view', view: S && S.sub.depth > 3 ? 'scope' : 'bridge' })), tBino = btn('tab', tabs, () => emit({ type: 'view', view: 'binoculars' }), 'vBino'), tGun = btn('tab', tabs, () => emit({ type: 'view', view: 'gun' }), 'vGun');
+  const tTorp = btn('tab', tabs, () => emit({ type: 'watch' }), 'vTorp'); tTorp.dataset.n = 'K';
   const tHelp = btn('tab', tabs, () => emit({ type: 'help' }), 'help');
   tBino.dataset.n = '2'; tGun.dataset.n = '3'; tBridge.dataset.n = '1'; tHelp.dataset.n = 'H';
   // right column
@@ -352,6 +354,13 @@ export function createHud(root) {
   }
   const lenOf = (s, T) => { for (const c of s.contacts) if (c.id === T.id) return c.length || 120; return 120; };
 
+  /* ---- torpedo camera: no instruments, one line at the bottom and a ring where the torpedo runs ---- */
+  function drawCam(s) {
+    const g = gOver, c = s.cam; g.clearRect(0, 0, w, h); overClean = false; if (retKey !== 'cam') { gRet.clearRect(0, 0, w, h); retKey = 'cam'; }
+    txtSet(camTxt, c.end ? t('cam' + c.end) : [t('camRun'), c.name && tx(c.name), c.range != null && `${thousands(Math.max(0, Math.round(c.range / 10) * 10))} m`].filter(Boolean).join('   ·   '));
+    if (c.on) for (let i = 0; i < 2; i++) { g.strokeStyle = i ? P.accent : 'rgba(6,5,4,.55)'; g.lineWidth = i ? 1.6 : 4; g.beginPath(); g.ellipse(c.x * w, c.y * h, 20, 8, 0, 0, TAU); g.stroke(); }
+  }
+
   /* ---- what to press now ---- */
   const keyCaps = (n, keys) => { for (const k of keys) mk('kbd', '', n).textContent = k === 'space' || k === 'mouse' ? t(k) : k; };
   let lesKey = '';
@@ -383,7 +392,7 @@ export function createHud(root) {
     const al = clamp(Math.round(s.alert || 0), 0, 3); txtSet(detWord, t('al' + al)); if (pDet._a !== al) { pDet._a = al; pDet.dataset.a = al; } varSet(detBar, '--v', clamp(s.detection || 0, 0, 1).toFixed(2));
     drawLesson(s.training); drawHints(s.hints || []);
     const gn = s.gun; cls(pGun, 'off', !gn?.available); if (gn?.available) { txtSet(gunTxt, `${gn.ammo} ${t('shells')} · ${t(gn.reload >= 1 ? 'loaded' : 'reloading')}`); varSet(gunBar, '--v', clamp(gn.reload ?? 1, 0, 1).toFixed(2)); } tubeDom(s);
-    const under = sub.depth > 3; txtSet(tBridge, t(under ? 'vScope' : 'vBridge')); cls(tBridge, 'on', s.view === 'bridge' || s.view === 'scope'); cls(tBino, 'on', s.view === 'binoculars'); cls(tGun, 'on', s.view === 'gun'); cls(tBino, 'dis', under); cls(tGun, 'dis', !gn?.available && s.view !== 'gun');
+    const under = sub.depth > 3; txtSet(tBridge, t(under ? 'vScope' : 'vBridge')); cls(tBridge, 'on', s.view === 'bridge' || s.view === 'scope'); cls(tBino, 'on', s.view === 'binoculars'); cls(tGun, 'on', s.view === 'gun'); cls(tTorp, 'gone', !s.torpedoes?.length); cls(tBino, 'dis', under); cls(tGun, 'dis', !gn?.available && s.view !== 'gun');
     let k = getLang(); for (const o of s.objectives || []) k += tx(o.text) + (o.done ? 1 : 0) + (o.failed ? 1 : 0); if (k !== objKey) { objKey = k; objList.textContent = ''; for (const o of s.objectives || []) { const li = mk('li', o.done ? 'done' : o.failed ? 'failed' : '', objList); li.textContent = tx(o.text); } }
   }
   function relabel() { for (const [n, k] of labels) txtSet(n, t(k)); el.lang = getLang(); dial.title = t('dialHint'); dDepth.title = t('depthHint'); dTele.title = t('tgHint'); bPause.title = t('pause'); fireB.title = t('space'); dirty = true; }
@@ -404,6 +413,7 @@ export function createHud(root) {
     if (s.view !== lastView) { lastView = s.view; el.dataset.view = s.view; bookish = true; }
     if (dirty) { faces(); bookish = true; }
     range = userRange || s.sonarRange || 4000;
+    if (s.view === 'torpedo') { drawCam(s); if (bookish || frame % 6 === 2) dom(s); if (frame % 30 === 5) ageMsgs(); bookish = false; return; }
     drawDial(s); if (s.view !== 'scope') drawTape(s); drawReticle(s); drawOver(s);
     if (bookish || frame % 3 === 0) drawAttitude(s); if (bookish || frame % 3 === 1) { drawDepth(s); drawTele(s); } if (bookish || frame % 6 === 2) dom(s); if (frame % 30 === 5) ageMsgs(); bookish = false;
   }

@@ -57,13 +57,13 @@ menu actions: {type:'start',id,difficulty:'easy'|'normal'|'hard'}, 'resume','res
 i18n.js: t(key), getLang(), setLang('tr'|'en'), onLang(fn). Default from navigator.language; persisted in localStorage in try/catch. Values that may be {tr,en} objects are resolved by tx(v).
 scenario fields for the menu: {id, title:{tr,en}, place:{tr,en}, date:{tr,en}, boat:{tr,en}, briefing:{tr,en}, history:{tr,en}, objectives:[{tr,en}], difficulty 1..5, theme:{a,b} css colours}
 result: {won, title, reason (strings), stats:{time s, tonnage, sunk:[names], torpedoesFired, torpedoHits, shellsFired, shellHits, hull 0..1, detected bool}, rank string}
-hud actions: {type:'setHeading',heading}, {type:'setDepth',depth}, {type:'telegraph',value -2..4}, {type:'fire'}, {type:'selectTube',i}, {type:'selectTarget',id}, {type:'view',view}, {type:'ping'}, {type:'silent'}, {type:'timeScale',value}, {type:'pause'}, {type:'help'}
+hud actions: {type:'setHeading',heading}, {type:'setDepth',depth}, {type:'telegraph',value -2..4}, {type:'fire'}, {type:'selectTube',i}, {type:'selectTarget',id}, {type:'view',view}, {type:'ping'}, {type:'silent'}, {type:'timeScale',value}, {type:'pause'}, {type:'help'}, {type:'watch'} (torpedo camera on/off)
 state = {
  view:'bridge'|'binoculars'|'scope'|'gun'|'deep', time s, timeScale, night bool, fov (vertical, rad),
  sub:{heading, orderedHeading, depth, orderedDepth, speed kn, telegraph -2..4, rudder -1..1, pitch, roll, hull 0..1, battery 0..1, oxygen 0..1, silent, noise 0..1, crushDepth, scopeDepth, seabed m|null, scopeUp},
  look:{bearing true rad, elevation rad, zoom},
  contacts:[{id, name, bearing true, range m|null, heading|null, speed kn|null, kind:'escort'|'merchant'|'tanker'|'carrier'|'capital', length m, quality 0..1, alert 0|1|2, target bool, objective bool, visible bool, sunk bool}],
- training:null|{n,total,keys,text:{tr,en},done} (src/game/training.js), follow bool (the view is locked on the target), hints:[[keys, i18n key, urgent?]] (src/game/hints.js, at most 4),
+ cam:null|{x,y 0..1 screen, on, end, name, range} with view 'torpedo' (src/game/torpcam.js), training:null|{n,total,keys,text:{tr,en},done} (src/game/training.js), follow bool (the view is locked on the target), hints:[[keys, i18n key, urgent?]] (src/game/hints.js, at most 4),
  target:null|{id,name,kind,range,bearing,aob signed rad (+ = we see its starboard side),speed,heading,solution 0..1,lead (true bearing to aim),eta s,hp 0..1, locked},
  tubes:[{state:'ready'|'loading'|'empty', t 0..1, end:'bow'|'stern', selected}], reserve int, torpedoName,
  gun:{available, ammo, reload 0..1, elevation rad, range m},

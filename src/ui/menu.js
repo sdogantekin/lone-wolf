@@ -64,7 +64,7 @@ export function createMenu(root, { scenarios = [], credits = [], training = null
       const K = (ks, k) => h('div', null, h('span', null, ks.map(x => h('kbd', null, x))), h('span', null, t(k))), sec = (k, ...r) => h('section', null, h('h3', null, t(k)), r);
       return h('div.center', null, h('h2', null, t('helpTitle')), h('div.keys', null,
         sec('helpBasic', K(['W', 'S'], 'kTele'), K(['A', 'D'], 'kRudder'), K(['Q', 'E'], 'kDepth'), K(['Tab'], 'kTarget'), K([t('space')], 'kFire'), K(['V'], 'kV'), K([t('mouse')], 'kLook'), K([t('wheel')], 'kZoom'), K(['Esc'], 'kPause')),
-        sec('helpMore', K(['F'], 'kSteer'), K(['C'], 'kCrash'), K(['T'], 'kSilent'), K(['R'], 'kPing'), K(['G'], 'kGun'), K(['X'], 'kScope'), K(['Z'], 'kSurf'), K(['1', '2', '3'], 'kViews'), K(['+', '−'], 'kTime'), K(['M'], 'kMute'), K(['H'], 'kHelp'))),
+        sec('helpMore', K(['F'], 'kSteer'), K(['C'], 'kCrash'), K(['T'], 'kSilent'), K(['R'], 'kPing'), K(['K'], 'kWatch'), K(['G'], 'kGun'), K(['X'], 'kScope'), K(['Z'], 'kSurf'), K(['1', '2', '3'], 'kViews'), K(['+', '−'], 'kTime'), K(['M'], 'kMute'), K(['H'], 'kHelp'))),
         h('h3', null, t('legend')), h('div.legend', null, ['escort', 'merchant', 'tanker', 'carrier', 'capital'].map(k => h('span', null, h('i', { style: '--c:' + KIND_COLORS[k] }), t(k)))), h('p.tip', null, t('tip')), h('div', null, B('link', t('close'), goBack, { 'data-focus': '' })));
     },
     credits() {
