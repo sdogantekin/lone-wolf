@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as ENV from './gfx/env.js';
+import { hints } from './game/hints.js';
 import { createOcean } from './gfx/ocean.js';
 import { createPost } from './gfx/post.js';
 import { createEffects } from './gfx/effects.js';
@@ -24,7 +25,7 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, innerW
 const env = ENV.createEnv({ scene, renderer }), ocean = createOcean({ scene, env, renderer }), fx = createEffects({ scene, env, ocean }), post = createPost({ renderer, scene, camera, env });
 const audio = createAudio(), world = createWorld({ scene, env, ocean, fx }), hud = createHud(ui), menu = createMenu(ui, { scenarios: SCENARIOS, credits: CREDITS });
 
-let sim = null, coast = null, mode = 'title', view = 'bridge', timeScale = 1, building = false, started = null;
+let sim = null, coast = null, mode = 'title', view = 'bridge', timeScale = 1, building = false, started = null, follow = false, level = false; // follow: the view stays on the target; level: still easing the look back to the horizon
 const look = { bearing: 0, elev: 0, fov: { bridge: 60, binoculars: 9, scope: 36, deep: 36, gun: 34 } }, LIM = { bridge: [40, 70], binoculars: [6, 14], scope: [6, 40], deep: [6, 40], gun: [12, 45] };
 const keys = new Set(), later = [], t1 = V(), t2 = V(), t3 = V(), camPos = V();
 let wet = 0, starT = 0, sinceFire = 9, realT = 0, sweep = 0;
@@ -47,7 +48,7 @@ async function start(id, difficulty) {
     sim = new Sim(sc, difficulty, { heightAt: sc.coast ? COASTS[sc.coast].heightAt : null });
     if (sc.coast) { coast = buildCoast(sc.coast, { env, scene, renderer }); if (!coast.group.parent) scene.add(coast.group); }
     await world.build(sim); sim.sub.scopeDepth = Math.max(6.2, world.sub.scopeBase.y - 1.7 - Math.max(0, env.conditions.seaState - 0.3) * 3.5); // show more mast in a rough sea
-    look.bearing = sim.sub.heading; look.elev = 0; look.fov.scope = 36; setView('bridge'); timeScale = 1; wet = 0; starT = 0; hud.clear?.();
+    look.bearing = sim.sub.heading; look.elev = 0; look.fov.scope = 36; setView('bridge'); follow = false; timeScale = 1; wet = 0; starT = 0; hud.clear?.();
     sim.setTelegraph(2); sim.drain(); placeCamera(0); try { await renderer.compileAsync(scene, camera); } catch { }
     mode = 'play'; hud.show(true); load.classList.add('off'); say('welcome'); hud.message(tx(sim.objectives[0].text), 'info');
   } catch (e) { console.error(e); showLoad(getLang() === 'tr' ? 'Görev yüklenemedi. Sayfayı yenileyip tekrar dene.' : 'The mission failed to load. Reload the page and try again.'); }
@@ -64,7 +65,7 @@ function setView(v) {
   if (v === 'gun' && sim) { const rel = wrap(look.bearing - sim.sub.heading); if (Math.abs(rel) > 2.4) look.bearing = sim.sub.heading; look.elev = clamp(look.elev, -0.02, 0.4); }
   if (v !== view && v === 'scope') audio.play('periscope_motor'); view = v; if (sim) sim.sub.scopeUp = v === 'scope' && sim.atScope; post.setView(v);
 }
-function pause() { if (mode !== 'play') return; mode = 'pause'; document.exitPointerLock?.(); audio.suspend(); menu.showPause(); }
+function pause() { if (mode !== 'play') return; mode = 'pause'; audio.suspend(); menu.showPause(); }
 function resume() { if (mode !== 'pause') return; mode = 'play'; menu.hide(); audio.resume(); }
 
 // ---------- orders ----------
@@ -76,11 +77,11 @@ function fire() {
 const gunBearing = () => sim.sub.heading + clamp(wrap(look.bearing - sim.sub.heading), -2.5, 2.5);
 const scales = [1, 2, 4, 8], bumpScale = d => { timeScale = scales[clamp(scales.indexOf(timeScale) + d, 0, 3)]; };
 function act(a) {
-  if (a.type === 'pause') return pause(); if (a.type === 'help') { if (mode === 'play') { mode = 'pause'; audio.suspend(); } document.exitPointerLock?.(); return menu.showHelp(); }
+  if (a.type === 'pause') return pause(); if (a.type === 'help') { if (mode === 'play') { mode = 'pause'; audio.suspend(); } return menu.showHelp(); }
   if (mode !== 'play' || sim.over) return;
   if (a.type === 'setHeading') { sim.setHeading(a.heading); say('steer', 'info', { n: String(Math.round(norm(a.heading) / D2R) % 360).padStart(3, '0') }); }
   else if (a.type === 'setDepth') sim.setDepth(a.depth); else if (a.type === 'telegraph') sim.setTelegraph(a.value); else if (a.type === 'fire') fire(); else if (a.type === 'selectTube') { sim.selectTube(a.i); audio.play('click'); }
-  else if (a.type === 'selectTarget') { sim.selectTarget(a.id); audio.play('click'); } else if (a.type === 'view') setView(a.view === 'deep' ? 'scope' : a.view); else if (a.type === 'ping') sim.ping(); else if (a.type === 'silent') sim.toggleSilent(); else if (a.type === 'timeScale') timeScale = clamp(a.value, 1, 8);
+  else if (a.type === 'selectTarget') { sim.selectTarget(a.id); startFollow(); audio.play('click'); } else if (a.type === 'view') setView(a.view === 'deep' ? 'scope' : a.view); else if (a.type === 'ping') sim.ping(); else if (a.type === 'silent') sim.toggleSilent(); else if (a.type === 'timeScale') timeScale = clamp(a.value, 1, 8);
 }
 hud.on(act);
 let vol = 0.8, muted = false; const st = menu.settings || {};
@@ -90,19 +91,31 @@ menu.on(a => { audio.unlock();
   else if (a.type === 'language') { hud.setLanguage(a.lang); document.documentElement.lang = a.lang; } else if (a.type === 'volume') audio.setVolume(vol = a.v ?? a.value); else if (a.type === 'quality') applyQuality(a.q ?? a.value); else if (a.type === 'mute') { muted = menu.settings ? menu.settings.muted : !muted; audio.setMuted(muted); } });
 
 // ---------- input ----------
-let drag = null; const locked = () => document.pointerLockElement === canvas;
-const turnLook = (dx, dy) => { const k = camera.fov * D2R / innerHeight * 0.9; look.bearing = norm(look.bearing + dx * k); look.elev = clamp(look.elev - dy * k, view === 'gun' ? -0.12 : view === 'scope' ? -0.35 : -1.1, view === 'gun' ? 0.45 : 0.9); };
-canvas.addEventListener('pointerdown', e => { audio.unlock(); if (mode !== 'play') return; canvas.focus(); if (locked()) { if (e.button === 0) fire(); return; } drag = { x: e.clientX, y: e.clientY, m: 0 }; canvas.setPointerCapture(e.pointerId); });
-canvas.addEventListener('pointermove', e => { if (mode !== 'play') return; if (locked()) return turnLook(e.movementX, e.movementY); if (!drag) return; turnLook(drag.x - e.clientX, drag.y - e.clientY); drag.m += Math.abs(drag.x - e.clientX) + Math.abs(drag.y - e.clientY); drag.x = e.clientX; drag.y = e.clientY; });
-addEventListener('pointerup', e => { if (drag && drag.m < 4 && e.pointerType === 'mouse' && mode === 'play') canvas.requestPointerLock?.()?.catch?.(() => { }); drag = null; });
+// One mouse mode: drag to look, the cursor always stays free for the dials. Only Space and the button fire.
+let drag = null;
+const startFollow = () => { follow = !!sim.target; level = view !== 'gun'; };
+const turnLook = (dx, dy) => { const k = camera.fov * D2R / innerHeight * 0.9; if (view === 'gun') look.bearing = gunBearing(); look.bearing = norm(look.bearing + dx * k); look.elev = clamp(look.elev - dy * k, view === 'gun' ? -0.12 : view === 'scope' ? -0.35 : -1.1, view === 'gun' ? 0.45 : 0.9); };
+// Keep the target in the middle. Uses the plotted track, so it never shows more than the crew knows.
+function followTarget(dt) {
+  const k = follow && sim.byId[sim.target]; if (!k || k.gone || k.track.q < 0.08) { follow = false; return; }
+  const a = 1 - Math.exp(-7 * dt); look.bearing = norm(look.bearing + wrap(bearingTo(sim.sub.x, sim.sub.z, k.track.x, k.track.z) - look.bearing) * a);
+  if (level) { look.elev *= 1 - a; if (Math.abs(look.elev) < 0.002) { look.elev = 0; level = false; } }
+}
+canvas.addEventListener('pointerdown', e => { audio.unlock(); if (mode !== 'play') return; canvas.focus(); drag = { x: e.clientX, y: e.clientY, side: 0 }; canvas.classList.add('drag'); canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => {
+  if (mode !== 'play' || !drag) return; const q = st.sensitivity || 1, dx = drag.x - e.clientX, dy = drag.y - e.clientY; drag.x = e.clientX; drag.y = e.clientY; drag.side += dx;
+  if (follow && Math.abs(drag.side) > 12) follow = false; if (dy) level = false; // a sideways pull lets go of the target, up and down does not
+  turnLook(follow ? 0 : dx * q, dy * q * (st.invertY ? -1 : 1));
+});
+const endDrag = () => { drag = null; canvas.classList.remove('drag'); }; addEventListener('pointerup', endDrag); addEventListener('pointercancel', endDrag);
 canvas.addEventListener('wheel', e => { if (mode !== 'play') return; e.preventDefault(); const [a, b] = LIM[view]; look.fov[view] = clamp(look.fov[view] * Math.exp(e.deltaY * 0.0012), a, b); }, { passive: false });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
   audio.unlock(); if (e.metaKey || e.ctrlKey || e.altKey || mode !== 'play') return; const c = e.code, s = sim.sub; if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c)) e.preventDefault(); keys.add(c); if (e.repeat) return;
   const step = s.orderedDepth >= 30 ? 10 : 5;
-  ({ KeyW: () => sim.setTelegraph(s.telegraph + 1), KeyS: () => sim.setTelegraph(s.telegraph - 1), KeyQ: () => sim.setDepth(s.orderedDepth - step < 3 ? 0 : s.orderedDepth - step), KeyE: () => sim.setDepth(s.orderedDepth < 3 ? s.scopeDepth : s.orderedDepth + step), KeyZ: () => sim.setDepth(0), KeyX: () => sim.setDepth(s.scopeDepth), KeyC: () => { sim.crashDive(); setView('scope'); },
-    KeyV: () => { const o = s.depth > 3 ? ['scope'] : ['bridge', 'scope', 'binoculars', 'gun']; setView(o[(o.indexOf(view) + 1) % o.length]); }, Digit1: () => setView(view === 'bridge' || s.depth > 3 ? 'scope' : 'bridge'), Digit2: () => setView('binoculars'), Digit3: () => setView('gun'), KeyG: () => setView(view === 'gun' ? 'bridge' : 'gun'),
-    Space: fire, Tab: () => { sim.cycleTarget(look.bearing); if (!sim.target) say('noTarget'); audio.play('click'); }, KeyF: () => act({ type: 'setHeading', heading: look.bearing }), KeyR: () => sim.ping(), KeyT: () => sim.toggleSilent(), KeyH: () => act({ type: 'help' }), KeyP: pause, Escape: pause, KeyM: () => { muted = !muted; if (menu.settings) menu.settings.muted = muted; audio.setMuted(muted); },
+  ({ KeyW: () => sim.setTelegraph(s.telegraph + 1), KeyS: () => sim.setTelegraph(s.telegraph - 1), KeyQ: () => sim.setDepth(s.orderedDepth > s.scopeDepth + 0.5 ? Math.max(s.scopeDepth, s.orderedDepth - step) : 0), KeyE: () => sim.setDepth(s.orderedDepth < 3 ? s.scopeDepth : s.orderedDepth + step), KeyZ: () => sim.setDepth(0), KeyX: () => sim.setDepth(s.scopeDepth), KeyC: () => { sim.crashDive(); setView('scope'); },
+    KeyV: () => { const o = s.depth > 3 ? ['scope'] : ['bridge', 'binoculars', 'gun']; setView(o[(o.indexOf(view) + 1) % o.length]); }, Digit1: () => setView(view === 'bridge' || s.depth > 3 ? 'scope' : 'bridge'), Digit2: () => setView('binoculars'), Digit3: () => setView('gun'), KeyG: () => setView(view === 'gun' ? 'bridge' : 'gun'),
+    Space: fire, Tab: () => { sim.cycleTarget(look.bearing, follow, e.shiftKey ? -1 : 1); startFollow(); if (!sim.target) say('noTarget'); audio.play('click'); }, KeyF: () => act({ type: 'setHeading', heading: look.bearing }), KeyR: () => sim.ping(), KeyT: () => sim.toggleSilent(), KeyH: () => act({ type: 'help' }), KeyP: pause, Escape: pause, KeyM: () => { muted = !muted; if (menu.settings) menu.settings.muted = muted; audio.setMuted(muted); },
     Equal: () => bumpScale(1), NumpadAdd: () => bumpScale(1), Minus: () => bumpScale(-1), NumpadSubtract: () => bumpScale(-1) })[c]?.() ?? (e.key === '+' ? bumpScale(1) : e.key === '-' && c !== 'Minus' && c !== 'NumpadSubtract' ? bumpScale(-1) : 0);
 });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
@@ -126,7 +139,7 @@ const HANDLE = {
   charge: e => { world.addCharge(e); play('depth_charge_splash', e.x, e.z); calm(); },
   chargeBlast: e => { fx.depthChargeBlast(V(e.x, -e.depth, e.z), 1); play(e.dist < 70 ? 'depth_charge_near' : 'depth_charge_far', e.x, e.z, 1, false); if (e.dist < 260) post.shake(clamp(40 / (e.dist + 8), 0.05, 1)); if (e.dist < 45) post.flash(0.3 * (1 - e.dist / 45)); },
   damage: e => { if (e.a > 0.015) { audio.play('hull_hit', { gain: clamp(0.4 + e.a * 3, 0.4, 1.3) }); post.shake(clamp(e.a * 3, 0.2, 1)); } }, collision: () => audio.play('hull_hit'), ground: () => audio.play('hull_hit'),
-  over: e => { calm(); document.exitPointerLock?.(); if (!e.won) { post.shake(1); if (sim.sub.hull <= 0) { fx.bubbles(V(sim.sub.x, 0, sim.sub.z), 1.5); } } audio.play(e.won ? 'victory' : 'defeat'); after(e.won ? 4 : 3.5, () => showResult(e)); },
+  over: e => { calm(); if (!e.won) { post.shake(1); if (sim.sub.hull <= 0) { fx.bubbles(V(sim.sub.x, 0, sim.sub.z), 1.5); } } audio.play(e.won ? 'victory' : 'defeat'); after(e.won ? 4 : 3.5, () => showResult(e)); },
 };
 function showResult(e) {
   if (mode !== 'play') return; mode = 'result'; const s = sim.stats, tr = getLang() === 'tr', score = s.tonnage / 1000 * (0.5 + sim.sub.hull / 2) * (sim.everDetected ? 1 : 1.4) * ({ easy: 0.7, normal: 1, hard: 1.4 })[sim.diffName];
@@ -148,11 +161,11 @@ function placeCamera(dt) {
 }
 
 // ---------- HUD state ----------
-const contacts = [], state = { sub: {}, look: {}, gun: {}, contacts };
+const NONE = [], opts = st, contacts = [], state = { sub: {}, look: {}, gun: {}, contacts };
 function hudState() {
   const s = sim.sub, st = state; st.view = s.depth > s.scopeDepth + 2 ? 'deep' : view; if (view === 'scope' && st.view === 'deep' && s.depth < s.scopeDepth + 2) st.view = 'scope'; st.time = sim.time; st.timeScale = timeScale; st.night = env.isNight; st.fov = camera.fov * D2R;
   Object.assign(st.sub, { heading: s.heading, orderedHeading: s.ordered ?? s.heading, depth: s.depth, orderedDepth: s.orderedDepth, speed: s.speed / KN, telegraph: s.telegraph, rudder: s.rudder, pitch: world.sub.object.rotation.x, roll: -world.sub.object.rotation.z, hull: s.hull, battery: s.battery, oxygen: s.oxygen, silent: s.silent, noise: s.noise, crushDepth: s.crush || sim.boat.crush, scopeDepth: s.scopeDepth, seabed: sim.sc.coast ? sim.maxDepth + 6 : null, scopeUp: s.scopeUp });
-  st.look.bearing = view === 'gun' ? gunBearing() : look.bearing; st.look.elevation = look.elev; st.look.zoom = 54 / camera.fov;
+  st.look.bearing = view === 'gun' ? gunBearing() : look.bearing; st.look.elevation = look.elev; st.look.zoom = 54 / camera.fov; st.follow = follow; st.hints = opts.hints !== false ? hints(sim, { view, bearing: st.look.bearing, follow }) : NONE;
   contacts.length = 0; for (const k of sim.ships) { const t = k.track; if (k.gone || t.q < 0.08) continue; const c = k.hudC ||= { id: k.id, name: k.name, kind: k.kind, length: k.st.len, objective: !!k.objective }; const good = t.q > 0.25; c.bearing = bearingTo(s.x, s.z, t.x, t.z); c.range = good ? Math.hypot(t.x - s.x, t.z - s.z) : null; c.heading = t.q > 0.35 ? t.heading : null; c.speed = t.q > 0.35 ? t.speed / KN : null; c.quality = t.q; c.alert = k.kind !== 'escort' || k.mode === 'route' ? 0 : k.mode === 'hunt' ? 2 : 1; c.target = sim.target === k.id; c.visible = t.visible; c.sunk = k.sinking; contacts.push(c); }
   const q = sim.solution(); st.target = q && q.ship.track.q > 0.08 ? Object.assign(st._t ||= {}, { id: q.ship.id, name: q.ship.name, kind: q.ship.kind, range: q.range, bearing: q.bearing, aob: q.aob, speed: q.ship.track.speed / KN, heading: q.ship.track.heading, solution: q.quality, lead: q.lead, eta: q.eta, hp: q.ship.hp / q.ship.st.hp, locked: q.quality > 0.3 && (Math.abs(wrap(q.lead - look.bearing)) < sim.diff.aim * D2R || Math.abs(wrap(q.bearing - look.bearing)) < sim.diff.aim * D2R) && sim.diff.autoLead }) : null;
   st.tubes = sim.tubes; sim.tubes.forEach((t, i) => { t.selected = i === sim.tube; }); st.reserve = s.reserve; st.torpedoName = sim.sc.torpedo.name;
@@ -174,7 +187,7 @@ function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.1); if (!building && mode !== 'title') post.frameTime(now - last); last = now; if (building || !sim || !world.sub) return; realT += dt; sinceFire += dt;
   const run = mode === 'play' || mode === 'title' || mode === 'result', gdt = run ? dt * (mode === 'play' ? timeScale : 1) : 0;
   if (mode === 'play') { const r = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0); if (r) sim.sub.rudderIn = r; else if (sim.sub.rudderIn) { sim.sub.rudderIn = 0; sim.sub.ordered = norm(sim.sub.heading + (sim.sub.yawRate || 0) * 4); }
-    const k = 260 * dt; if (keys.has('ArrowLeft')) turnLook(-k, 0); if (keys.has('ArrowRight')) turnLook(k, 0); if (keys.has('ArrowUp')) turnLook(0, -k); if (keys.has('ArrowDown')) turnLook(0, k); }
+    const k = 260 * dt; if (keys.has('ArrowLeft') || keys.has('ArrowRight')) follow = false; if (keys.has('ArrowUp') || keys.has('ArrowDown')) level = false; followTarget(dt); if (keys.has('ArrowLeft')) turnLook(-k, 0); if (keys.has('ArrowRight')) turnLook(k, 0); if (keys.has('ArrowUp')) turnLook(0, -k); if (keys.has('ArrowDown')) turnLook(0, k); }
   if (run) { sim.update(gdt); for (const e of sim.drain()) if (mode !== 'title') HANDLE[e.type]?.(e); for (let i = later.length; i--;) if ((later[i].t -= dt) <= 0) later.splice(i, 1)[0].f(); }
   if (mode === 'play' && view !== 'scope' && sim.sub.depth > 2.4) setView('scope'); if (mode === 'play') { if (view === 'scope' && sim.sub.depth < 1 && sim.wasUnder) { sim.wasUnder = false; setView('bridge'); } if (sim.sub.depth > 5) sim.wasUnder = true; sim.sub.scopeUp = view === 'scope' && sim.atScope; }
   world.update(sim, Math.min(gdt, 0.4), realT); placeCamera(dt); camera.updateMatrixWorld();
@@ -186,6 +199,6 @@ function frame(now) {
   audio.update(dt); if (mode === 'play' || mode === 'pause') hud.update(hudState()); post.render(dt); window.__ready = mode !== 'title' || realT > 1;
 }
 applyQuality(st.quality || 'high'); audio.setVolume(st.volume ?? 0.8); audio.setMuted(muted = !!st.muted); hud.setLanguage(getLang()); document.documentElement.lang = getLang();
-window.__sk = { frame, get sim() { return sim; }, get mode() { return mode; }, look, world, env, ocean, fx, post, camera, renderer, setView, start, act, fire, setScale: v => { timeScale = v; } };
+window.__sk = { frame, get sim() { return sim; }, get mode() { return mode; }, get follow() { return follow; }, get view() { return view; }, look, world, env, ocean, fx, post, camera, renderer, setView, start, act, fire, setScale: v => { timeScale = v; } };
 renderer.setAnimationLoop(frame);
 if (Q.has('play')) start(Q.get('play'), Q.get('diff') || 'normal').then(() => { if (Q.has('view')) setView(Q.get('view')); }); else title();

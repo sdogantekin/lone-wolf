@@ -91,6 +91,10 @@
 .sk-hud .lamp.on::before { background: radial-gradient(circle at 35% 30%, #e9ffd0, #6cb04a); box-shadow: 0 0 0 1.5px #7d6232, 0 0 10px #86d060; }
 .sk-hud .lamp.ping::before { background: radial-gradient(circle at 35% 30%, #7a4a3c, #2a120c); } .sk-hud .lamp.ping.on::before { background: radial-gradient(circle at 35% 30%, #ffe0c8, #e0532c); box-shadow: 0 0 0 1.5px #7d6232, 0 0 10px #ff6a3a; }
 
+.sk-hud .hints { display: flex; flex-wrap: wrap; gap: 4px 12px; border-left: 3px solid var(--accent); font-size: 14px; } .sk-hud .hints.off { display: none; }
+.sk-hud .hint { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; } .sk-hud .hint.urgent { color: #ffb9a6; }
+.sk-hud .hint kbd { font: 700 12.5px/1 var(--cond); min-width: 20px; text-align: center; padding: 3px 5px; background: #17140f; border: 1px solid #8f7340; color: var(--accent); } .sk-hud .hint.urgent kbd { border-color: var(--red); color: #ffb9a6; }
+.sk-hud.small .hints { font-size: 13px; gap: 3px 9px; } .sk-hud.big .hints { font-size: 16px; }
 .sk-hud .tuberow { display: flex; align-items: center; gap: 9px; margin-top: 5px; } .sk-hud .tubegrp { display: flex; gap: 3px; }
 .sk-hud .tubegrp + .tubegrp:not(:empty) { border-left: 1px solid var(--line); padding-left: 8px; }
 .sk-hud .tube { --p: 0%; position: relative; width: var(--tube); height: var(--tube); border-radius: 50%; background: #060505; box-shadow: 0 0 0 1px #8f7340; display: grid; place-items: center; font-size: 12px; line-height: 1; flex: none; }

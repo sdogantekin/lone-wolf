@@ -64,10 +64,13 @@ export class Sim {
       if (s.kind === 'escort' && d < 4000 && !s.sinking) { this.suspect(s, 0.75); } }
   }
   selectTarget(id) { this.target = this.byId[id] && !this.byId[id].gone ? id : null; }
-  cycleTarget(look) {
+  // next = false: the contact nearest to where we look. next = true: the one clockwise from the present target (dir -1: counter-clockwise).
+  cycleTarget(look, next = false, dir = 1) {
     const c = this.ships.filter(s => !s.gone && !s.sinking && s.track.q > 0.15); if (!c.length) return;
     c.sort((a, b) => Math.abs(wrap(bearingTo(this.sub.x, this.sub.z, a.x, a.z) - look)) - Math.abs(wrap(bearingTo(this.sub.x, this.sub.z, b.x, b.z) - look)));
-    if (c[0].id !== this.target) this.target = c[0].id; else this.target = c[1 % c.length].id;
+    const t = next && this.byId[this.target]; if (!t || t.gone) { this.target = c[0].id; return; }
+    const b0 = bearingTo(this.sub.x, this.sub.z, t.track.x, t.track.z), off = s => norm(dir * (bearingTo(this.sub.x, this.sub.z, s.track.x, s.track.z) - b0));
+    const o = c.filter(s => s !== t).sort((a, b) => off(a) - off(b)); if (o.length) this.target = o[0].id;
   }
   selectTube(i) { if (this.tubes[i]) this.tube = i; }
 

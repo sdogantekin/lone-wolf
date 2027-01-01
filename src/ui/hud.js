@@ -94,6 +94,7 @@ export function createHud(root) {
   const bPause = btn('key pausekey', scaleBox, () => emit({ type: 'pause' })); mk('i', '', bPause);
   const log = mk('div', 'log', right, { role: 'log', 'aria-live': 'polite' });
   const lower = mk('div', 'lower', el);
+  const pHint = mk('div', 'panel hints off', lower);
   const pGun = mk('div', 'panel gun', lower); const gunA = mk('div', 'row', pGun); lab(mk('span', 'cap', gunA), 'deckGun'); const gunTxt = mk('span', 'val', gunA); const gunBar = mk('div', 'bar', pGun); mk('i', '', gunBar);
   const pTub = mk('div', 'panel tubes', lower), tubHead = mk('div', 'row', pTub); lab(mk('span', 'cap', tubHead), 'tubes'); const tubName = mk('span', 'val', tubHead);
   const tubRow = mk('div', 'tuberow', pTub), tubBow = mk('div', 'tubegrp', tubRow), tubStern = mk('div', 'tubegrp', tubRow);
@@ -343,12 +344,21 @@ export function createHud(root) {
     if (!T) return;
     const inside = x => (scope ? Math.abs(x - cx) < R * .93 : x > 30 && x < w - 30), x = px(T.bearing), kd = kindOf(T);
     if (inside(x) && T.range) { const y = py(T.bearing), L = lenOf(s, T), asp = T.aob == null ? 1 : Math.max(.2, Math.abs(Math.sin(T.aob))), hw = Math.max(13, L * asp / T.range * f / 2 + 6), hh = clamp(32 / T.range * f, 14, h * .22), top = y - hh; g.strokeStyle = 'rgba(6,5,4,.6)'; for (let i = 0; i < 2; i++) { g.lineWidth = i ? 1.6 : 4; if (i) g.strokeStyle = T.locked ? P.accent : ink; g.beginPath(); for (const a of [-1, 1]) for (const [yy, b] of [[top, 1], [y + 6, -1]]) { g.moveTo(x + a * hw, yy + b * 8); g.lineTo(x + a * hw, yy); g.lineTo(x + a * (hw - 8), yy); } g.stroke(); }
-      const ly = scope ? Math.max(top - 12, cy - Math.sqrt(Math.max(0, R * R - (x - cx) ** 2)) + 34) : top - 12; g.font = font(14, 700); lit(`${tx(T.name) || t(kd)}   ${thousands(T.range)} m`, x, ly, KIND_COLORS[kd]); if (T.hp != null && T.hp < .995) { g.fillStyle = 'rgba(6,5,4,.8)'; g.fillRect(x - 22, y + 11, 44, 5); g.fillStyle = P.red; g.fillRect(x - 21, y + 12, 42 * clamp(T.hp, 0, 1), 3); } }
+      const ly = scope ? Math.max(top - 12, cy - Math.sqrt(Math.max(0, R * R - (x - cx) ** 2)) + 34) : top - 12; g.font = font(14, 700); lit(`${tx(T.name) || t(kd)}   ${thousands(T.range)} m${s.follow ? '   ·   ' + t('following') : ''}`, x, ly, KIND_COLORS[kd]); if (T.hp != null && T.hp < .995) { g.fillStyle = 'rgba(6,5,4,.8)'; g.fillRect(x - 22, y + 11, 44, 5); g.fillStyle = P.red; g.fillRect(x - 21, y + 12, 42 * clamp(T.hp, 0, 1), 3); } }
     if (v !== 'scope' && v !== 'binoculars' && v !== 'bridge') return; const so = T.solution ?? 0, col = so >= .75 ? '#8fd070' : so >= .35 ? '#f2b03f' : '#e8593a';
     if (T.lead != null && T.eta != null) { const xl = px(T.lead); if (inside(xl)) { const y = py(T.lead), d = scope ? 46 : 40; for (let i = 0; i < 2; i++) { g.strokeStyle = i ? col : 'rgba(6,5,4,.65)'; g.lineWidth = i ? 2 : 4.5; g.beginPath(); g.moveTo(xl, y + 10); g.lineTo(xl, y + d); g.moveTo(xl - 7, y + 20); g.lineTo(xl, y + 10); g.lineTo(xl + 7, y + 20); g.stroke(); } g.font = font(13, 700); lit(`${t('lead')} · ${Math.round(T.eta)} s`, xl, y + d + 10, col); } else if (scope) { const sg = Math.sign(diff(T.lead, lb)) || 1; g.fillStyle = col; g.strokeStyle = 'rgba(6,5,4,.7)'; g.lineWidth = 2; g.beginPath(); g.moveTo(cx + sg * R * .97, cy + 34); g.lineTo(cx + sg * (R * .97 - 14), cy + 26); g.lineTo(cx + sg * (R * .97 - 14), cy + 42); g.closePath(); g.stroke(); g.fill(); g.font = font(13, 700); g.textAlign = sg > 0 ? 'right' : 'left'; lit(`${t('lead')} ${num(Math.abs(diff(T.lead, lb)) * R2D, 0)}°`, cx + sg * (R * .97 - 20), cy + 34, col); g.textAlign = 'center'; } }
     if (scope) { const by = cy + R * .66, lt = `${t(so >= .75 ? 'solReady' : so >= .35 ? 'solWork' : 'solNone')}  ${pct(so)}`; g.font = font(clamp(R * .042, 13, 18), 700); const tw = g.measureText(lt).width; g.shadowColor = col; g.shadowBlur = so >= .75 ? 14 : 5; g.fillStyle = col; g.beginPath(); g.arc(cx - tw / 2 - 4, by, 6, 0, TAU); g.fill(); g.shadowBlur = 0; g.strokeStyle = '#1a130a'; g.lineWidth = 1.5; g.stroke(); lit(lt, cx + 9, by, ink); }
   }
   const lenOf = (s, T) => { for (const c of s.contacts) if (c.id === T.id) return c.length || 120; return 120; };
+
+  /* ---- what to press now ---- */
+  let hintKey = '', hintAt = 0;
+  function drawHints(list) {
+    const key = getLang() + list.map(h => h[0] + h[1]).join('|'); if (key === hintKey) return;
+    const now = performance.now(), urgent = list.some(h => h[2]); if (now - hintAt < 1200 && !urgent && list.length) return; // no flicker
+    hintKey = key; hintAt = now; pHint.textContent = ''; cls(pHint, 'off', !list.length);
+    for (const [keys, text, hot] of list) { const n = mk('span', hot ? 'hint urgent' : 'hint', pHint); for (const k of keys) mk('kbd', '', n).textContent = k === 'space' || k === 'mouse' ? t(k) : k; n.append(t(text)); }
+  }
 
   /* ---- DOM readouts ---- */
   let tubeN = [], objKey = null, torName = '';
@@ -363,11 +373,12 @@ export function createHud(root) {
     for (const [b, v] of scales) cls(b, 'on', s.timeScale === v); for (const [b, v] of rangeBtns) cls(b, 'on', Math.abs(range - v) < 1);
     txtSet(spdV, num(Math.abs(sub.speed), 1)); bar(mBat, sub.battery, sub.battery < .2); bar(mOxy, sub.oxygen, sub.oxygen < .25); bar(mHull, sub.hull, sub.hull < .35); bar(mNoise, sub.noise, sub.noise > .6); cls(bSil, 'on', !!sub.silent); cls(bPing, 'on', s.ownPing != null && s.ownPing < 2);
     const al = clamp(Math.round(s.alert || 0), 0, 3); txtSet(detWord, t('al' + al)); if (pDet._a !== al) { pDet._a = al; pDet.dataset.a = al; } varSet(detBar, '--v', clamp(s.detection || 0, 0, 1).toFixed(2));
+    drawHints(s.hints || []);
     const gn = s.gun; cls(pGun, 'off', !gn?.available); if (gn?.available) { txtSet(gunTxt, `${gn.ammo} ${t('shells')} · ${t(gn.reload >= 1 ? 'loaded' : 'reloading')}`); varSet(gunBar, '--v', clamp(gn.reload ?? 1, 0, 1).toFixed(2)); } tubeDom(s);
     const under = sub.depth > 3; txtSet(tBridge, t(under ? 'vScope' : 'vBridge')); cls(tBridge, 'on', s.view === 'bridge' || s.view === 'scope'); cls(tBino, 'on', s.view === 'binoculars'); cls(tGun, 'on', s.view === 'gun'); cls(tBino, 'dis', under); cls(tGun, 'dis', !gn?.available && s.view !== 'gun');
     let k = getLang(); for (const o of s.objectives || []) k += tx(o.text) + (o.done ? 1 : 0) + (o.failed ? 1 : 0); if (k !== objKey) { objKey = k; objList.textContent = ''; for (const o of s.objectives || []) { const li = mk('li', o.done ? 'done' : o.failed ? 'failed' : '', objList); li.textContent = tx(o.text); } }
   }
-  function relabel() { for (const [n, k] of labels) txtSet(n, t(k)); el.lang = getLang(); dial.title = t('dialHint'); dDepth.title = t('depthHint'); dTele.title = t('tgHint'); bPause.title = t('pause'); dirty = true; }
+  function relabel() { for (const [n, k] of labels) txtSet(n, t(k)); el.lang = getLang(); dial.title = t('dialHint'); dDepth.title = t('depthHint'); dTele.title = t('tgHint'); bPause.title = t('pause'); fireB.title = t('space'); dirty = true; }
 
   /* ---- messages ---- */
   const msgs = [];

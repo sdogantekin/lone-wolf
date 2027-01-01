@@ -6,7 +6,7 @@ import { KIND_COLORS } from './hud.js';
 const SKEY = 'lonewolf.settings';
 export function createMenu(root, { scenarios = [], credits = [] } = {}) {
   const fns = [], emit = a => { for (const f of [...fns]) f(a); };
-  const settings = { volume: .8, muted: false, quality: 'high', difficulty: 'normal' };
+  const settings = { volume: .8, muted: false, quality: 'high', difficulty: 'normal', sensitivity: 1, invertY: false, hints: true };
   try { Object.assign(settings, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch { /* private mode */ }
   const save = () => { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch { /* private mode */ } };
   // h('tag.class', {props}, ...children): text only, never innerHTML
@@ -20,10 +20,14 @@ export function createMenu(root, { scenarios = [], credits = [] } = {}) {
   const seg = (label, opts, get, set) => { const box = h('div.seg', { role: 'group', 'aria-label': label }); const sync = () => [...box.children].forEach((b, i) => b.setAttribute('aria-pressed', String(opts[i][0] === get()))); for (const [v, l] of opts) box.append(B('', l, () => { set(v); sync(); })); sync(); return box; };
   function settingsBlock() {
     const vol = h('input', { type: 'range', min: 0, max: 100, step: 5, 'aria-label': t('volume') }); vol.value = Math.round(settings.volume * 100); vol.addEventListener('input', () => { settings.volume = vol.value / 100; save(); emit({ type: 'volume', value: settings.volume, v: settings.volume }); });
+    const spd = h('input', { type: 'range', min: 0.4, max: 3, step: 0.1, 'aria-label': t('sensitivity') }), spdV = h('output', null); spd.value = settings.sensitivity; const showSpd = () => { spdV.textContent = num(settings.sensitivity, 1) + '×'; }; showSpd(); spd.addEventListener('input', () => { settings.sensitivity = +spd.value; save(); showSpd(); });
     return h('div.sets', null,
       h('div.set', null, h('span', null, t('language')), seg(t('language'), [['tr', 'Türkçe'], ['en', 'English']], getLang, l => { setLang(l); emit({ type: 'language', value: l, lang: l }); })),
       h('div.set', null, h('span', null, t('volume')), h('div.vol', null, vol)),
-      h('div.set', null, h('span', null, t('quality')), seg(t('quality'), ['low', 'medium', 'high'].map(q => [q, t(q)]), () => settings.quality, q => { settings.quality = q; save(); emit({ type: 'quality', value: q, q }); })));
+      h('div.set', null, h('span', null, t('quality')), seg(t('quality'), ['low', 'medium', 'high'].map(q => [q, t(q)]), () => settings.quality, q => { settings.quality = q; save(); emit({ type: 'quality', value: q, q }); })),
+      h('div.set', null, h('span', null, t('sensitivity')), h('div.vol', null, spd, spdV)),
+      h('div.set', null, h('span', null, t('invertY')), seg(t('invertY'), [[false, t('invOff')], [true, t('invOn')]], () => settings.invertY, v => { settings.invertY = v; save(); })),
+      h('div.set', null, h('span', null, t('hintsSet')), seg(t('hintsSet'), [[true, t('on')], [false, t('off')]], () => settings.hints, v => { settings.hints = v; save(); })));
   }
   const haz = n => h('span.haz', { title: `${t('hazard')} ${n}/5`, role: 'img', 'aria-label': `${t('hazard')} ${n}/5` }, [1, 2, 3, 4, 5].map(i => h('i' + (i <= n ? '.on' : ''))));
 
@@ -58,9 +62,8 @@ export function createMenu(root, { scenarios = [], credits = [] } = {}) {
     help() {
       const K = (ks, k) => h('div', null, h('span', null, ks.map(x => h('kbd', null, x))), h('span', null, t(k))), sec = (k, ...r) => h('section', null, h('h3', null, t(k)), r);
       return h('div.center', null, h('h2', null, t('helpTitle')), h('div.keys', null,
-        sec('helpHelm', K(['A', 'D'], 'kRudder'), K(['W', 'S'], 'kTele'), K(['F'], 'kSteer')), sec('helpDepth', K(['Q', 'E'], 'kDepth'), K(['Z'], 'kSurf'), K(['X'], 'kScope'), K(['C'], 'kCrash')),
-        sec('helpView', K(['1', '2', '3'], 'kViews'), K(['V'], 'kV'), K([t('mouse')], 'kLook'), K([t('wheel')], 'kZoom')), sec('helpArms', K([t('space'), t('click')], 'kFire'), K(['Tab'], 'kTarget'), K(['G'], 'kGun'), K(['R'], 'kPing'), K(['T'], 'kSilent')),
-        sec('helpGen', K(['+', '−'], 'kTime'), K(['P', 'Esc'], 'kPause'), K(['M'], 'kMute'), K(['H'], 'kHelp'))),
+        sec('helpBasic', K(['W', 'S'], 'kTele'), K(['A', 'D'], 'kRudder'), K(['Q', 'E'], 'kDepth'), K(['Tab'], 'kTarget'), K([t('space')], 'kFire'), K(['V'], 'kV'), K([t('mouse')], 'kLook'), K([t('wheel')], 'kZoom'), K(['Esc'], 'kPause')),
+        sec('helpMore', K(['F'], 'kSteer'), K(['C'], 'kCrash'), K(['T'], 'kSilent'), K(['R'], 'kPing'), K(['G'], 'kGun'), K(['X'], 'kScope'), K(['Z'], 'kSurf'), K(['1', '2', '3'], 'kViews'), K(['+', '−'], 'kTime'), K(['M'], 'kMute'), K(['H'], 'kHelp'))),
         h('h3', null, t('legend')), h('div.legend', null, ['escort', 'merchant', 'tanker', 'carrier', 'capital'].map(k => h('span', null, h('i', { style: '--c:' + KIND_COLORS[k] }), t(k)))), h('p.tip', null, t('tip')), h('div', null, B('link', t('close'), goBack, { 'data-focus': '' })));
     },
     credits() {

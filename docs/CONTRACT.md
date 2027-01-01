@@ -63,6 +63,7 @@ state = {
  sub:{heading, orderedHeading, depth, orderedDepth, speed kn, telegraph -2..4, rudder -1..1, pitch, roll, hull 0..1, battery 0..1, oxygen 0..1, silent, noise 0..1, crushDepth, scopeDepth, seabed m|null, scopeUp},
  look:{bearing true rad, elevation rad, zoom},
  contacts:[{id, name, bearing true, range m|null, heading|null, speed kn|null, kind:'escort'|'merchant'|'tanker'|'carrier'|'capital', length m, quality 0..1, alert 0|1|2, target bool, objective bool, visible bool, sunk bool}],
+ follow bool (the view is locked on the target), hints:[[keys, i18n key, urgent?]] (src/game/hints.js, at most 4),
  target:null|{id,name,kind,range,bearing,aob signed rad (+ = we see its starboard side),speed,heading,solution 0..1,lead (true bearing to aim),eta s,hp 0..1, locked},
  tubes:[{state:'ready'|'loading'|'empty', t 0..1, end:'bow'|'stern', selected}], reserve int, torpedoName,
  gun:{available, ammo, reload 0..1, elevation rad, range m},
